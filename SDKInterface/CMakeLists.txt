@@ -38,6 +38,7 @@ target_link_libraries(${PROJECT_NAME}
     dap-types
     cellframe-ui-appservice
     dap_compose
+    z
 ) 
 
 enable_testing()
