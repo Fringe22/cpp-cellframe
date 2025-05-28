@@ -5,7 +5,7 @@ if(NODE_INTERFACE_INCLUDED)
 endif()
 set(NODE_INTERFACE_INCLUDED TRUE)
 
-project(node-interface)
+project(cellframe-node-interface)
 add_library(${PROJECT_NAME} STATIC)
 
 file(GLOB_RECURSE SOURCES
