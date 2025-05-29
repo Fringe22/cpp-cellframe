@@ -1,5 +1,5 @@
 #include "NodeGlobals.h"
-#include "CommandKeys.h"
+#include "Helpers/CommandKeys.h"
 
 namespace DapNodeMode {
 

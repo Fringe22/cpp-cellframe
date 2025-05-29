@@ -1,6 +1,6 @@
 #include <iostream>
 #include "CellframeNode.h"
-#include "CommandKeys.h"
+#include "Helpers/CommandKeys.h"
 
 #if (defined (LINUX) || defined (__linux__))
 #include "./os/linux/CellframeNodeLinuxImpl.h"
