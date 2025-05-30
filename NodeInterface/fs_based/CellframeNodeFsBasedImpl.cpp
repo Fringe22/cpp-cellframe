@@ -11,7 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
-#include "../CellframeNodeHttpClient.h"
+#include "CellframeNodeHttpClient.h"
 
 namespace fs = dap_fs;
 

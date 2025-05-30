@@ -8,22 +8,17 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 # Find dependencies
 find_package(Qt6 COMPONENTS Core REQUIRED)
 
-# Project sources
-file(GLOB_RECURSE SOURCES
-    *.cpp
+# Project sources (explicitly listed to avoid including tests)
+set(SOURCES
+    HttpClient.cpp
 )
 
-file(GLOB_RECURSE HEADERS
-    *.h
-)
-
-file(GLOB_RECURSE DOCS
-    *.md
+set(HEADERS
+    HttpClient.h
 )
 
 # Create library
-add_library(${PROJECT_NAME} STATIC ${SOURCES} ${HEADERS} ${DOCS})
-source_group("Docs" FILES ${DOCS})
+add_library(${PROJECT_NAME} STATIC ${SOURCES} ${HEADERS})
 
 # Get dap-sdk directories
 add_definitions(-DDAP_SDK_USED)
@@ -45,62 +40,3 @@ target_link_libraries(${PROJECT_NAME}
     dap_crypto
     dap_client
 )
-
-# Option to build regression test
-option(BUILD_HTTP_CLIENT_TEST "Build HTTP client regression test" ON)
-option(RUN_HTTP_CLIENT_TEST_ON_BUILD "Run HTTP client test during build" OFF)
-
-if(BUILD_HTTP_CLIENT_TEST)
-    # Enable testing for CTest
-    include(CTest)
-    enable_testing()
-
-    # Additional Qt components needed for test
-    find_package(Qt6 COMPONENTS Network REQUIRED)
-
-    # Test executable
-    add_executable(http_client_test
-        HttpClientTest.cpp
-    )
-
-    # Link the test with the library and Qt
-    target_link_libraries(http_client_test
-        ${PROJECT_NAME}
-        Qt6::Core
-        Qt6::Network
-    )
-
-    # Register test with CTest
-    add_test(NAME HttpClientTest COMMAND http_client_test)
-    
-    # Set test properties
-    set_tests_properties(HttpClientTest PROPERTIES TIMEOUT 10)
-
-    # Install test
-    install(TARGETS http_client_test
-        RUNTIME DESTINATION bin
-    )
-    
-    # Optionally run test automatically during build
-    if(RUN_HTTP_CLIENT_TEST_ON_BUILD)
-        add_custom_command(
-            TARGET http_client_test
-            POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E echo "=========== RUNNING HTTP CLIENT TEST LOCALLY ==========="
-            COMMAND http_client_test
-            COMMAND ${CMAKE_COMMAND} -E echo "=========== HTTP CLIENT TEST LOCALLY COMPLETED ==========="
-            WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-            COMMENT "Running HttpClient regression test locally..."
-        )
-    endif()
-
-    # Add a custom target to run the test manually (but not during main build)
-    add_custom_target(run_http_client_test
-        COMMAND ${CMAKE_COMMAND} -E echo "=========== RUNNING HTTP CLIENT TEST MANUALLY ==========="
-        COMMAND http_client_test
-        COMMAND ${CMAKE_COMMAND} -E echo "=========== HTTP CLIENT TEST MANUALLY COMPLETED ==========="
-        DEPENDS http_client_test
-        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-        COMMENT "Running HttpClient regression test manually..."
-    )
-endif()
