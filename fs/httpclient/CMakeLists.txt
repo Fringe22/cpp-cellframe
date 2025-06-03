@@ -27,16 +27,35 @@ if(NOT DEFINED DAP_SDK_HEADERS_PATH)
     set(DAP_SDK_HEADERS_PATH ${CMAKE_SOURCE_DIR}/cellframe-sdk)
 endif()
 
-# Include dap-sdk headers
+# Include dap-sdk headers - updated with correct paths
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${DAP_SDK_HEADERS_PATH}/dap-sdk/core/include
     ${DAP_SDK_HEADERS_PATH}/dap-sdk/net/client/include
+    ${DAP_SDK_HEADERS_PATH}/dap-sdk/net/common/http/include
+    ${DAP_SDK_HEADERS_PATH}/dap-sdk/io/include
+    ${DAP_SDK_HEADERS_PATH}/dap-sdk/crypto/include
+    ${DAP_SDK_HEADERS_PATH}/dap-sdk/3rdparty/uthash/src
 )
 
-# Link Qt and dap-sdk libraries
-target_link_libraries(${PROJECT_NAME}
-    Qt6::Core
+# Qt6 linking
+target_link_libraries(${PROJECT_NAME} PUBLIC Qt6::Core)
+
+# Link with correct dap-sdk libraries
+target_link_libraries(${PROJECT_NAME} PUBLIC
     dap_core
     dap_crypto
-    dap_client
+    dap_client      # This contains dap_client_http functionality
+    dap_http_common # This contains HTTP header functionality
+    dap_io
+)
+
+# System libraries that may be needed
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+    target_link_libraries(${PROJECT_NAME} PUBLIC pthread rt)
+endif()
+
+# Export headers
+target_include_directories(${PROJECT_NAME} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    $<INSTALL_INTERFACE:include>
 )

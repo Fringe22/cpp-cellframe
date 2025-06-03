@@ -1,268 +1,212 @@
-# HttpClient
+# HttpClient - Enhanced Qt Wrapper for dap-sdk HTTP Client
 
-**HttpClient** is a Qt wrapper for the DAP SDK HTTP client that replaces the httplib library in the cellframe-wallet project.
+Modern HTTP client for Qt applications based on dap-sdk. Replaces httplib functionality in cellframe-wallet project with extended capabilities.
 
-## Features
+## New Features (v2.0)
 
-* Asynchronous HTTP requests:
-  * GET
-  * POST
-  * PUT
-  * DELETE
-* Custom headers support
-* Connection timeout configuration
-* Response and error handling through callback functions
+### 🔧 Key Improvements
+- **Headers in callbacks** - Access to HTTP headers for redirect handling
+- **Automatic redirects** - Support for HTTP redirects 301, 302, 303, 307, 308
+- **HTTP streaming** - Stream file downloads with chunk processing
+- **Thread safety** - Thread-safe operations for multi-threaded applications
+- **Response pagination** - Buffer size management for large responses
+- **SSL/HTTPS support** - Secure connections
+- **Progress tracking** - Progress callbacks for file downloads
 
-## Dependencies
+### 📊 Architectural Improvements
+- Integration with new dap-sdk features
+- Replacement of httplib with native dap-sdk HTTP client
+- Enhanced error handling and timeout management
+- Memory-efficient data processing for large responses
 
-* Qt6 Core
-* DAP SDK (dap_client, dap_core, dap_crypto)
+## Usage Examples
 
-## Usage
-
-### Basic Usage
-
+### Basic GET Request
 ```cpp
-#include "HttpClient.h"
-
-// Create instance
 HttpClient client("api.example.com", 443);
+client.setSSL(true);
 
-// GET request
-client.Get("/api/data", 
-    // Success response handling
-    [](const void* data, size_t size, int statusCode) {
-        // Process response data
-        QByteArray response(static_cast<const char*>(data), size);
-        qDebug() << "Status:" << statusCode;
-        qDebug() << "Response:" << response;
-    },
-    // Error handling
-    [](int errorCode, const QString& errorMsg) {
-        qDebug() << "Error:" << errorMsg;
+client.Get("/api/version", [](const void* data, size_t size, int statusCode) {
+    if (statusCode == 200) {
+        QByteArray response((const char*)data, size);
+        qDebug() << "Version:" << response;
     }
-);
+});
+```
+
+### GET with Headers Support (for Redirects)
+```cpp
+QMap<QString, QString> headers;
+headers["User-Agent"] = "Cellframe-Wallet/1.0";
+
+client.GetWithHeaders("/api/data", headers, 
+    [](const void* data, size_t size, const QMap<QString, QString>& responseHeaders, int statusCode) {
+        if (statusCode >= 300 && statusCode < 400) {
+            QString location = responseHeaders.value("Location");
+            qDebug() << "Redirected to:" << location;
+        }
+    });
+```
+
+### File Download with Progress
+```cpp
+client.GetFile("/downloads/large-file.zip", {},
+    [](const void* data, size_t size, int statusCode) {
+        // Final response handler
+        qDebug() << "Download completed, size:" << size;
+    },
+    [](size_t downloaded, size_t total) {
+        // Progress callback
+        double progress = total > 0 ? (double)downloaded / total * 100.0 : 0.0;
+        qDebug() << "Download progress:" << progress << "%";
+    });
+```
+
+### Streaming Large Files
+```cpp
+client.GetStream("/api/large-dataset", {},
+    [](const void* chunk, size_t chunkSize, bool isLast) {
+        // Process data chunk by chunk
+        processDataChunk(chunk, chunkSize);
+        if (isLast) {
+            qDebug() << "Streaming completed";
+        }
+    });
 ```
 
 ### POST Request with JSON
-
 ```cpp
-// Prepare JSON data
-QByteArray jsonData = "{\"name\":\"Test\",\"value\":123}";
+QJsonObject json;
+json["action"] = "test";
+json["data"] = "example";
 
-// Custom headers
-QMap<QString, QString> headers;
-headers["Content-Type"] = "application/json";
-headers["Authorization"] = "Bearer YOUR_TOKEN";
+QJsonDocument doc(json);
+QByteArray data = doc.toJson();
 
-// POST request
-client.Post("/api/create", jsonData, "application/json", headers,
-    // Success response handling
-    [](const void* data, size_t size, int statusCode) {
-        // Process response data
-    },
-    // Error handling
-    [](int errorCode, const QString& errorMsg) {
-        // Handle errors
-    }
-);
+client.Post("/api/action", data, "application/json",
+    [](const void* response, size_t size, int statusCode) {
+        qDebug() << "Response status:" << statusCode;
+    });
 ```
 
-### Client Configuration
-
+### Thread-Safe Operations
 ```cpp
-HttpClient client;
+// HttpClient is thread-safe and can be used from any thread
+QThread* workerThread = new QThread;
+HttpClient* client = new HttpClient("api.example.com", 443);
+client->moveToThread(workerThread);
 
-// Set connection parameters
+// Make requests from worker thread
+QMetaObject::invokeMethod(client, [client]() {
+    client->Get("/api/data", responseCallback);
+});
+```
+
+## Configuration Options
+
+### Connection Settings
+```cpp
 client.setHost("api.example.com");
-client.setPort(8080);
+client.setPort(443);
+client.setSSL(true);
 client.setConnectTimeout(30000); // 30 seconds
 ```
 
-## Project Integration
-
-### CMakeLists.txt
-
-```cmake
-# Include httpclient
-add_subdirectory(cellframe-ui-sdk/cellframenode/httpclient)
-
-# Link to your project
-target_link_libraries(your_target
-    httpclient
-)
+### Response Handling
+```cpp
+client.setMaxResponseSize(1024 * 1024 * 50); // 50MB max
+client.setAutoRedirect(true, 10); // Follow up to 10 redirects
 ```
 
-## Example
+## API Reference
 
-See the full example in [Example.cpp](Example.cpp).
+### Core Methods
 
-## Implementation
+#### GET Requests
+- `Get(path, callback)` - Simple GET request
+- `Get(path, headers, callback)` - GET with custom headers
+- `GetWithHeaders(path, headers, callback)` - GET with headers in response
+- `GetFile(path, headers, callback, progressCallback)` - File download
+- `GetStream(path, headers, streamCallback)` - Streaming download
 
-HttpClient uses low-level C API from DAP SDK:
-* `dap_client_http_set_connect_timeout_ms` - set connection timeout
-* `dap_client_http_request` - perform HTTP request
+#### POST Requests
+- `Post(path, data, contentType, callback)` - Simple POST
+- `Post(path, data, contentType, headers, callback)` - POST with headers
+- `PostWithHeaders(path, data, contentType, headers, callback)` - POST with response headers
 
-All operations are performed asynchronously, with results handled through callback functions.
+#### Other HTTP Methods
+- `Put(path, data, contentType, callback)` - PUT request
+- `Delete(path, callback)` - DELETE request
+
+### Configuration Methods
+- `setHost(host)` - Set server hostname
+- `setPort(port)` - Set server port
+- `setSSL(enabled)` - Enable/disable SSL
+- `setConnectTimeout(ms)` - Set connection timeout
+- `setMaxResponseSize(bytes)` - Set maximum response size
+- `setAutoRedirect(enabled, maxRedirects)` - Configure redirect handling
+
+### Callback Types
+```cpp
+using ResponseCallback = std::function<void(const void *data, size_t dataSize, int statusCode)>;
+using ResponseCallbackWithHeaders = std::function<void(const void *data, size_t dataSize, 
+                                                      const QMap<QString, QString> &headers, 
+                                                      int statusCode)>;
+using ProgressCallback = std::function<void(size_t downloaded, size_t total)>;
+using StreamCallback = std::function<void(const void *chunk, size_t chunkSize, bool isLast)>;
+using ErrorCallback = std::function<void(int errorCode, const QString &errorMsg)>;
+```
+
+## Integration Notes
+
+### dap-sdk Dependencies
+- Requires dap-sdk with HTTP client support
+- Uses `dap_client_http.h` and `dap_http_header.h`
+- Thread-safe operations through dap-sdk event system
+
+### Qt Integration
+- Inherits from QObject for signal/slot support
+- Thread-safe operations with QMutex
+- Qt containers for headers and data
+
+### Migration from httplib
+HttpClient provides drop-in replacement for common httplib patterns:
+
+**Before (httplib):**
+```cpp
+httplib::Client client("api.example.com", 443);
+auto result = client.Get("/api/data");
+if (result && result->status == 200) {
+    // Process result->body
+}
+```
+
+**After (HttpClient):**
+```cpp
+HttpClient client("api.example.com", 443);
+client.Get("/api/data", [](const void* data, size_t size, int status) {
+    if (status == 200) {
+        QByteArray response((const char*)data, size);
+        // Process response
+    }
+});
+```
+
+## Build Requirements
+
+- Qt 6.x
+- dap-sdk with HTTP client support
+- CMake 3.10+
+- C++17 compatible compiler
 
 ## Testing
 
-The HttpClient class is thoroughly tested with both integration and unit tests. To run the tests:
-
+Run tests with:
 ```bash
-# Enable tests in CMake
-cmake -DBUILD_HTTPCLIENT_TESTS=ON ..
-
-# Build tests
-make httpclient_tests httpclient_mock_tests
-
-# Run tests
-./httpclient_mock_tests  # Unit tests with mocks (works offline)
-./httpclient_tests       # Integration tests (requires internet)
+cd Test
+qmake && make && ./test_HttpClient
 ```
 
-> **IMPORTANT NOTE:** Integration tests (`httpclient_tests`) may fail due to issues with DAP SDK initialization. 
-> The mock tests (`httpclient_mock_tests`) are more reliable for automated testing. Integration tests should 
-> be run manually in a properly initialized DAP SDK environment.
+## License
 
-See [tests/README.md](tests/README.md) for detailed information about the testing.
-
-## Differences from httplib
-
-* Full asynchronous support
-* Integration with DAP SDK ecosystem
-* More compact API with callback functions
-* Easy integration with Qt projects
-
-# HttpClient Module
-
-HttpClient является легковесной Qt-оберткой для HTTP API из dap-sdk, позволяющей выполнять HTTP запросы (GET, POST, PUT, DELETE).
-
-## Особенности
-
-- Поддержка основных HTTP методов (GET, POST, PUT, DELETE)
-- Асинхронное API на основе функций обратного вызова
-- Поддержка заголовков HTTP
-- Интеграция с dap-sdk
-
-## Зависимости
-
-- Qt6 (Core)
-- dap-sdk (core, crypto, client)
-
-## Использование
-
-### Инициализация
-
-```cpp
-// Создание клиента с указанием хоста и порта
-HttpClient client("example.com", 443);
-
-// Или создание клиента и настройка параметров позже
-HttpClient client;
-client.setHost("example.com");
-client.setPort(443);
-client.setConnectTimeout(5000); // 5 секунд
-```
-
-### GET запрос
-
-```cpp
-// Простой GET запрос
-client.Get("/api/resource", 
-    [](const void* data, size_t dataSize, int statusCode) {
-        // Обработка успешного ответа
-        QByteArray responseData(static_cast<const char*>(data), dataSize);
-        qDebug() << "Response status:" << statusCode;
-        qDebug() << "Data:" << responseData;
-    },
-    [](int errorCode, const QString& errorMsg) {
-        // Обработка ошибки
-        qDebug() << "Error:" << errorCode << "-" << errorMsg;
-    }
-);
-
-// GET запрос с заголовками
-QMap<QString, QString> headers;
-headers["Authorization"] = "Bearer token123";
-headers["Accept"] = "application/json";
-
-client.Get("/api/resource", headers,
-    [](const void* data, size_t dataSize, int statusCode) {
-        // Обработка успешного ответа
-    },
-    [](int errorCode, const QString& errorMsg) {
-        // Обработка ошибки
-    }
-);
-```
-
-### POST запрос
-
-```cpp
-// POST запрос с JSON данными
-QByteArray jsonData = "{\"name\":\"John\",\"age\":30}";
-client.Post("/api/resource", jsonData, "application/json",
-    [](const void* data, size_t dataSize, int statusCode) {
-        // Обработка успешного ответа
-    },
-    [](int errorCode, const QString& errorMsg) {
-        // Обработка ошибки
-    }
-);
-
-// POST запрос с заголовками
-QMap<QString, QString> headers;
-headers["Authorization"] = "Bearer token123";
-
-client.Post("/api/resource", jsonData, "application/json", headers,
-    [](const void* data, size_t dataSize, int statusCode) {
-        // Обработка успешного ответа
-    },
-    [](int errorCode, const QString& errorMsg) {
-        // Обработка ошибки
-    }
-);
-```
-
-### PUT запрос
-
-```cpp
-// PUT запрос с данными
-QByteArray data = "..";
-client.Put("/api/resource/123", data, "application/json",
-    [](const void* data, size_t dataSize, int statusCode) {
-        // Обработка успешного ответа
-    },
-    [](int errorCode, const QString& errorMsg) {
-        // Обработка ошибки
-    }
-);
-```
-
-### DELETE запрос
-
-```cpp
-// DELETE запрос
-client.Delete("/api/resource/123",
-    [](const void* data, size_t dataSize, int statusCode) {
-        // Обработка успешного ответа
-    },
-    [](int errorCode, const QString& errorMsg) {
-        // Обработка ошибки
-    }
-);
-```
-
-## Сборка
-
-### Основная сборка
-
-Модуль HttpClient можно собрать как часть проекта cellframe-ui-sdk:
-
-```bash
-cd /path/to/cellframe-wallet
-mkdir -p build && cd build
-cmake ..
-make
-```
+This component is part of the cellframe-wallet project.

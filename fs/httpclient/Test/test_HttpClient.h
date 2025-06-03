@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QTimer>
 #include <QEventLoop>
+#include <QSignalSpy>
 #include <QtTest>
 #include "../HttpClient.h"
 
@@ -29,19 +30,47 @@ public:
 private slots:
     void initTestCase();
     void cleanupTestCase();
-    
+
     void testGetRequest();
     void testPostRequest();
 
-private:
-    void handleVersionResponse(const void* data, size_t dataSize, int statusCode);
-    void handleRpcResponse(const void* data, size_t dataSize, int statusCode);
-    void handleGetError(int errorCode, const QString& errorMsg);
-    void handlePostError(int errorCode, const QString& errorMsg);
+    // New test methods for enhanced features
+    void testGetWithHeaders();
+    void testRedirectHandling();
+    void testProgressTracking();
+    void testStreamProcessing();
+    void testThreadSafety();
+    void testErrorHandling();
 
+private:
+    // Original handlers
+    void handleVersionResponse(const void *data, size_t dataSize, int statusCode);
+    void handleRpcResponse(const void *data, size_t dataSize, int statusCode);
+    void handleGetError(int errorCode, const QString &errorMsg);
+    void handlePostError(int errorCode, const QString &errorMsg);
+
+    // New handlers for enhanced features
+    void handleHeadersResponse(const void *data, size_t dataSize, const QMap<QString, QString> &headers, int statusCode);
+    void handleProgressUpdate(size_t downloaded, size_t total);
+    void handleStreamChunk(const void *chunk, size_t chunkSize, bool isLast);
+    void handleEnhancedError(int errorCode, const QString &errorMsg);
+
+    // Test state variables
     bool m_testGetSuccess;
     bool m_testPostSuccess;
+    bool m_testHeadersSuccess;
+    bool m_testProgressSuccess;
+    bool m_testStreamSuccess;
+    bool m_testThreadSuccess;
+    bool m_testErrorSuccess;
+
     int m_completedRequests;
     static const int EXPECTED_REQUESTS = 2;
     QEventLoop m_eventLoop;
-}; 
+
+    // Enhanced test tracking
+    QMap<QString, QString> m_lastHeaders;
+    QByteArray m_streamBuffer;
+    size_t m_lastProgress;
+    size_t m_totalSize;
+};
