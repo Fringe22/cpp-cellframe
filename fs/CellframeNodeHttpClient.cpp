@@ -19,18 +19,71 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
 {
     qDebug() << "CellframeNodeHttpClient: Sending POST request to" << QString::fromStdString(uri);
 
-    // For large requests, we might need to use chunked handling
-    // or increase buffer size in dap_client_http
+    QString host;
+    quint16 port = 80;
+    QString path = "/";
+
+    // Parse URI if not Unix socket
+    if (!isUnixSocket)
+    {
+        QString uriStr = QString::fromStdString(uri);
+
+        // Parse protocol - ignore https for now since async API doesn't support SSL
+        if (uriStr.startsWith("https://"))
+        {
+            qWarning() << "CellframeNodeHttpClient: HTTPS not supported, using HTTP";
+            port = 80;              // Use HTTP port instead
+            uriStr = uriStr.mid(8); // Remove "https://"
+        }
+        else if (uriStr.startsWith("http://"))
+        {
+            port = 80;
+            uriStr = uriStr.mid(7); // Remove "http://"
+        }
+
+        // Extract host, port and path
+        int slashPos = uriStr.indexOf('/');
+        QString hostPart;
+        if (slashPos != -1)
+        {
+            hostPart = uriStr.left(slashPos);
+            path = uriStr.mid(slashPos);
+        }
+        else
+        {
+            hostPart = uriStr;
+            path = "/";
+        }
+
+        // Parse host:port
+        int colonPos = hostPart.indexOf(':');
+        if (colonPos != -1)
+        {
+            host = hostPart.left(colonPos);
+            port = hostPart.mid(colonPos + 1).toUShort();
+        }
+        else
+        {
+            host = hostPart;
+        }
+    }
+    else
+    {
+        // For Unix socket, use the path directly
+        host = QString::fromStdString(uri);
+        port = 0; // Indicate Unix socket
+        path = "/";
+    }
 
     // Create HTTP client
-    HttpClient client(QString::fromStdString(uri), isUnixSocket ? 0 : 80);
+    HttpClient client(host, port);
 
     // Convert QJsonObject to QByteArray
     QByteArray requestData = QJsonDocument(jsonObject).toJson();
 
     // Check if request is too large
-    if (requestData.size() > 32768)
-    { // 32KB is a reasonable limit
+    if (requestData.size() > 50 * 1024 * 1024)
+    { // 50MB limit
         qWarning() << "CellframeNodeHttpClient: Request data is very large:" << requestData.size() << "bytes";
     }
 
@@ -42,10 +95,11 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     int statusCode = 0;
 
     // Set timeout (increased for large responses)
-    client.setConnectTimeout(30000); // 30 seconds
+    client.setConnectTimeout(30000);              // 30 seconds
+    client.setMaxResponseSize(100 * 1024 * 1024); // 100MB max response
 
     // Send POST request
-    client.Post("/", requestData, "application/json", [&](const void *data, size_t dataSize, int status)
+    client.Post(path, requestData, "application/json", [&](const void *data, size_t dataSize, int status)
                 {
                     // Success callback
                     statusCode = status;
@@ -77,18 +131,30 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     // Wait for request to complete
     eventLoop.exec();
 
-    // Handle possible error with buffer overflow
-    if (requestError || responseData.isEmpty())
+    // Enhanced error handling
+    if (requestError)
     {
-        qWarning() << "CellframeNodeHttpClient: Error occurred or empty response";
-        if (statusCode >= 200 && statusCode < 300)
-        {
-            // This might be a case where response is valid but too large
-            qWarning() << "CellframeNodeHttpClient: Status code is OK but response might be truncated";
-        }
+        qWarning() << "CellframeNodeHttpClient: Request failed with error";
+        return std::string(); // Return empty string on error
     }
 
-    // Return response data (might be empty if error occurred)
+    if (responseData.isEmpty())
+    {
+        if (statusCode >= 200 && statusCode < 300)
+        {
+            qWarning() << "CellframeNodeHttpClient: Status OK but response is empty - possible buffer truncation";
+        }
+        else
+        {
+            qWarning() << "CellframeNodeHttpClient: Empty response with status:" << statusCode;
+        }
+        return std::string(); // Return empty string
+    }
+
+    // Log response size for debugging
+    qDebug() << "CellframeNodeHttpClient: Returning response of" << responseData.size() << "bytes";
+
+    // Return response data
     return responseData.toStdString();
 }
 

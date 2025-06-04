@@ -22,7 +22,8 @@ typedef void (*dap_client_http_callback_full_t)(void *, size_t, struct dap_http_
 typedef void (*dap_client_http_callback_error_t)(int, void *);
 typedef void (*dap_client_http_callback_progress_t)(size_t, size_t, void *);
 typedef int http_status_code_t;
-struct dap_http_header {
+struct dap_http_header
+{
     char name[256];
     char value[1024];
     size_t namesz, valuesz;
@@ -48,30 +49,11 @@ public:
     using ResponseCallback = std::function<void(const void *data, size_t dataSize, int statusCode)>;
 
     /**
-     * @brief Full response callback function type with headers support
-     * @param data Pointer to response data
-     * @param dataSize Size of response data
-     * @param headers HTTP response headers (for redirect handling)
-     * @param statusCode HTTP status code
-     */
-    using ResponseCallbackWithHeaders = std::function<void(const void *data, size_t dataSize, 
-                                                          const QMap<QString, QString> &headers, 
-                                                          int statusCode)>;
-
-    /**
-     * @brief Progress callback for file downloads and streaming
+     * @brief Progress callback for file downloads
      * @param downloaded Number of bytes downloaded
      * @param total Total bytes to download (0 if unknown)
      */
     using ProgressCallback = std::function<void(size_t downloaded, size_t total)>;
-
-    /**
-     * @brief Stream callback for large data processing
-     * @param chunk Data chunk
-     * @param chunkSize Size of chunk
-     * @param isLast True if this is the last chunk
-     */
-    using StreamCallback = std::function<void(const void *chunk, size_t chunkSize, bool isLast)>;
 
     /**
      * @brief Error callback function type
@@ -122,44 +104,18 @@ public:
              ErrorCallback errorCallback = nullptr);
 
     /**
-     * @brief GET request with full headers support (for redirects)
-     * @param path Request path
-     * @param headers Request headers
-     * @param responseCallback Response callback with headers
-     * @param errorCallback Error callback function
-     */
-    void GetWithHeaders(const QString &path,
-                        const QMap<QString, QString> &headers,
-                        ResponseCallbackWithHeaders responseCallback,
-                        ErrorCallback errorCallback = nullptr);
-
-    /**
-     * @brief GET request for file download with progress
+     * @brief GET request with progress callback
      * @param path Request path
      * @param headers Request headers
      * @param responseCallback Response callback function
      * @param progressCallback Progress callback function
      * @param errorCallback Error callback function
      */
-    void GetFile(const QString &path,
-                 const QMap<QString, QString> &headers,
-                 ResponseCallback responseCallback,
-                 ProgressCallback progressCallback = nullptr,
-                 ErrorCallback errorCallback = nullptr);
-
-    /**
-     * @brief GET request with streaming support for large files
-     * @param path Request path
-     * @param headers Request headers
-     * @param streamCallback Stream callback for data chunks
-     * @param progressCallback Progress callback function
-     * @param errorCallback Error callback function
-     */
-    void GetStream(const QString &path,
-                   const QMap<QString, QString> &headers,
-                   StreamCallback streamCallback,
-                   ProgressCallback progressCallback = nullptr,
-                   ErrorCallback errorCallback = nullptr);
+    void Get(const QString &path,
+             const QMap<QString, QString> &headers,
+             ResponseCallback responseCallback,
+             ProgressCallback progressCallback,
+             ErrorCallback errorCallback = nullptr);
 
     /**
      * @brief POST request (simple version)
@@ -190,22 +146,6 @@ public:
               const QMap<QString, QString> &headers,
               ResponseCallback responseCallback,
               ErrorCallback errorCallback = nullptr);
-
-    /**
-     * @brief POST request with full headers support
-     * @param path Request path
-     * @param data Data to send
-     * @param contentType Content type
-     * @param headers Request headers
-     * @param responseCallback Response callback with headers
-     * @param errorCallback Error callback function
-     */
-    void PostWithHeaders(const QString &path,
-                         const QByteArray &data,
-                         const QString &contentType,
-                         const QMap<QString, QString> &headers,
-                         ResponseCallbackWithHeaders responseCallback,
-                         ErrorCallback errorCallback = nullptr);
 
     /**
      * @brief PUT request
@@ -250,12 +190,6 @@ public:
     void setConnectTimeout(int timeoutMs);
 
     /**
-     * @brief Enable/disable SSL
-     * @param enable True to enable SSL
-     */
-    void setSSL(bool enable);
-
-    /**
      * @brief Set maximum response buffer size (for pagination)
      * @param maxSize Maximum buffer size in bytes
      */
@@ -281,10 +215,10 @@ public:
     quint16 port() const { return m_port; }
 
     /**
-     * @brief Check if SSL is enabled
-     * @return True if SSL is enabled
+     * @brief Get connection timeout
+     * @return Timeout in milliseconds
      */
-    bool isSSLEnabled() const { return m_sslEnabled; }
+    int connectTimeout() const { return m_connectTimeoutMs; }
 
 signals:
     /**
@@ -316,13 +250,6 @@ private:
     QString headersToString(const QMap<QString, QString> &headers);
 
     /**
-     * @brief Convert dap_http_header to QMap
-     * @param headers DAP headers
-     * @return Qt headers map
-     */
-    QMap<QString, QString> headersFromDAP(dap_http_header_t *headers);
-
-    /**
      * @brief Thread-safe helper function to send request
      * @param method HTTP method
      * @param path Path
@@ -331,22 +258,18 @@ private:
      * @param contentType Content type
      * @param headers Headers
      * @param responseCallback Simple response callback
-     * @param responseCallbackWithHeaders Full response callback with headers
      * @param progressCallback Progress callback
-     * @param streamCallback Stream callback
      * @param errorCallback Error callback
      */
     void sendRequestThreadSafe(const QString &method,
-                              const QString &path,
-                              const void *data,
-                              size_t dataSize,
-                              const QString &contentType,
-                              const QString &headers,
-                              ResponseCallback responseCallback,
-                              ResponseCallbackWithHeaders responseCallbackWithHeaders,
-                              ProgressCallback progressCallback,
-                              StreamCallback streamCallback,
-                              ErrorCallback errorCallback);
+                               const QString &path,
+                               const void *data,
+                               size_t dataSize,
+                               const QString &contentType,
+                               const QString &headers,
+                               ResponseCallback responseCallback,
+                               ProgressCallback progressCallback,
+                               ErrorCallback errorCallback);
 
     /**
      * @brief Static callback method for dap-sdk full response (with headers)
@@ -357,10 +280,10 @@ private:
      * @param statusCode HTTP status code
      */
     static void staticResponseCallbackFull(void *response,
-                                          size_t responseSize,
-                                          dap_http_header_t *headers,
-                                          void *obj,
-                                          http_status_code_t statusCode);
+                                           size_t responseSize,
+                                           dap_http_header_t *headers,
+                                           void *obj,
+                                           http_status_code_t statusCode);
 
     /**
      * @brief Static callback method for progress updates
@@ -377,41 +300,24 @@ private:
      */
     static void staticErrorCallback(int errCode, void *obj);
 
-    // Context structure for thread-safe callbacks
+    // Context structure for callbacks
     struct CallbackContext
     {
         ResponseCallback responseCallback;
-        ResponseCallbackWithHeaders responseCallbackWithHeaders;
         ProgressCallback progressCallback;
-        StreamCallback streamCallback;
         ErrorCallback errorCallback;
         HttpClient *client;
-        QString originalPath;
-        size_t maxResponseSize;
-        bool autoRedirect;
-        int maxRedirects;
-        int currentRedirects;
-        
-        // Streaming support
-        QByteArray streamBuffer;
-        bool isStreaming;
-        
-        // Thread safety
-        QMutex *mutex;
-        
-        CallbackContext() : client(nullptr), maxResponseSize(0), autoRedirect(false), 
-                           maxRedirects(5), currentRedirects(0), isStreaming(false), mutex(nullptr) {}
-        ~CallbackContext() { delete mutex; }
+
+        CallbackContext() : client(nullptr) {}
     };
 
     QString m_host;
     quint16 m_port;
     int m_connectTimeoutMs;
-    bool m_sslEnabled;
     size_t m_maxResponseSize;
     bool m_autoRedirect;
     int m_maxRedirects;
-    
+
     // Thread safety
     mutable QMutex m_mutex;
 };

@@ -27,6 +27,9 @@ public:
     explicit TestHttpClient(QObject *parent = nullptr);
     virtual ~TestHttpClient();
 
+signals:
+    void testFinished(bool success);
+
 private slots:
     void initTestCase();
     void cleanupTestCase();
@@ -34,7 +37,7 @@ private slots:
     void testGetRequest();
     void testPostRequest();
 
-    // New test methods for enhanced features
+    // Test methods for enhanced features
     void testGetWithHeaders();
     void testRedirectHandling();
     void testProgressTracking();
@@ -49,10 +52,7 @@ private:
     void handleGetError(int errorCode, const QString &errorMsg);
     void handlePostError(int errorCode, const QString &errorMsg);
 
-    // New handlers for enhanced features
-    void handleHeadersResponse(const void *data, size_t dataSize, const QMap<QString, QString> &headers, int statusCode);
-    void handleProgressUpdate(size_t downloaded, size_t total);
-    void handleStreamChunk(const void *chunk, size_t chunkSize, bool isLast);
+    // Enhanced error handler
     void handleEnhancedError(int errorCode, const QString &errorMsg);
 
     // Test state variables
@@ -69,7 +69,7 @@ private:
     QEventLoop m_eventLoop;
 
     // Enhanced test tracking
-    QMap<QString, QString> m_lastHeaders;
+    QByteArray m_lastResponse;
     QByteArray m_streamBuffer;
     size_t m_lastProgress;
     size_t m_totalSize;

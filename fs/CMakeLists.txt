@@ -40,6 +40,10 @@ target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/core/include
     ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/net/client/include
+    ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/net/common/http/include
+    ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/io/include
+    ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/crypto/include
+    ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/3rdparty/uthash/src
 )
 
 # Link Qt libraries for the main library
@@ -48,7 +52,9 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
     Qt6::Network
     Qt6::Core5Compat
     Qt6::Test
+    dap_core
     dap_client
+    dap_http_common
     httpclient
     z
 )
