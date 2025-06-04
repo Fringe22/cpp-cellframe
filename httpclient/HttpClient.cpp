@@ -4,20 +4,12 @@
 #include <QMutexLocker>
 
 HttpClient::HttpClient(QObject *parent)
-    : QObject(parent), m_host(""), m_port(0), m_connectTimeoutMs(20000) // 20 seconds by default
-      ,
-      m_maxResponseSize(1024 * 1024 * 100) // 100MB default max response size
-      ,
-      m_autoRedirect(true), m_maxRedirects(5)
+    : QObject(parent), m_host(""), m_port(0), m_autoRedirect(true)
 {
 }
 
 HttpClient::HttpClient(const QString &host, quint16 port, QObject *parent)
-    : QObject(parent), m_host(host), m_port(port), m_connectTimeoutMs(20000) // 20 seconds by default
-      ,
-      m_maxResponseSize(1024 * 1024 * 100) // 100MB default max response size
-      ,
-      m_autoRedirect(true), m_maxRedirects(5)
+    : QObject(parent), m_host(host), m_port(port), m_autoRedirect(true)
 {
 }
 
@@ -51,6 +43,8 @@ void HttpClient::Get(const QString &path,
     sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
                           responseCallback, progressCallback, errorCallback);
 }
+
+
 
 void HttpClient::Post(const QString &path,
                       const QByteArray &data,
@@ -105,23 +99,14 @@ void HttpClient::setPort(quint16 port)
     m_port = port;
 }
 
-void HttpClient::setConnectTimeout(int timeoutMs)
-{
-    QMutexLocker locker(&m_mutex);
-    m_connectTimeoutMs = timeoutMs;
-}
 
-void HttpClient::setMaxResponseSize(size_t maxSize)
-{
-    QMutexLocker locker(&m_mutex);
-    m_maxResponseSize = maxSize;
-}
 
-void HttpClient::setAutoRedirect(bool enable, int maxRedirects)
+
+
+void HttpClient::setAutoRedirect(bool enable)
 {
     QMutexLocker locker(&m_mutex);
     m_autoRedirect = enable;
-    m_maxRedirects = maxRedirects;
 }
 
 QString HttpClient::headersToString(const QMap<QString, QString> &headers)
@@ -149,13 +134,11 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
     // Thread-safe access to member variables
     QString host;
     quint16 port;
-    int timeoutMs;
 
     {
         QMutexLocker locker(&m_mutex);
         host = m_host;
         port = m_port;
-        timeoutMs = m_connectTimeoutMs;
     }
 
     if (host.isEmpty() || port == 0)
@@ -168,11 +151,7 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
         return;
     }
 
-    // Emit signal that request started
-    emit requestStarted(path);
 
-    // Set connection timeout
-    dap_client_http_set_connect_timeout_ms(timeoutMs);
 
     // Create context for callbacks
     CallbackContext *context = new CallbackContext();
@@ -180,6 +159,15 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
     context->progressCallback = progressCallback;
     context->errorCallback = errorCallback;
     context->client = this;
+
+    // Get redirect settings in thread-safe way
+    bool autoRedirect;
+    {
+        QMutexLocker redirectLocker(&m_mutex);
+        autoRedirect = m_autoRedirect;
+    }
+
+
 
     // Choose appropriate request function based on features needed
     if (progressCallback)
@@ -200,7 +188,8 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
             nullptr,                                                              // Started callback (we emit signal instead)
             HttpClient::staticProgressCallback,                                   // Progress callback
             context,                                                              // Callback context
-            headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)) // Headers
+            headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)), // Headers
+            autoRedirect                                                          // Follow redirects automatically
         );
     }
     else
@@ -219,10 +208,13 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
             HttpClient::staticResponseCallbackFull,                               // Response callback
             HttpClient::staticErrorCallback,                                      // Error callback
             context,                                                              // Callback context
-            headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)) // Headers
+            headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)), // Headers
+            autoRedirect                                                          // Follow redirects automatically
         );
     }
 }
+
+
 
 void HttpClient::staticResponseCallbackFull(void *response,
                                             size_t responseSize,
@@ -234,10 +226,27 @@ void HttpClient::staticResponseCallbackFull(void *response,
     if (!context)
         return;
 
-    // Call response callback
+    // Parse headers into QMap
+    QMap<QString, QString> headerMap;
+    if (headers)
+    {
+        struct dap_http_header *currentHeader = headers;
+        while (currentHeader)
+        {
+            if (currentHeader->name && currentHeader->value)
+            {
+                QString headerName = QString::fromUtf8(currentHeader->name, currentHeader->namesz);
+                QString headerValue = QString::fromUtf8(currentHeader->value, currentHeader->valuesz);
+                headerMap[headerName] = headerValue;
+            }
+            currentHeader = currentHeader->next;
+        }
+    }
+
+    // Call user response callback with headers
     if (context->responseCallback)
     {
-        context->responseCallback(response, responseSize, statusCode);
+        context->responseCallback(response, responseSize, headerMap, statusCode);
     }
 
     // Clean up context
@@ -254,12 +263,6 @@ void HttpClient::staticProgressCallback(size_t downloaded, size_t total, void *o
     if (context->progressCallback)
     {
         context->progressCallback(downloaded, total);
-    }
-
-    // Emit Qt signal
-    if (context->client)
-    {
-        emit context->client->downloadProgress(downloaded, total);
     }
 }
 

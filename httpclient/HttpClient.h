@@ -41,12 +41,16 @@ class HttpClient : public QObject
     Q_OBJECT
 public:
     /**
-     * @brief Response callback function type (simple version without headers)
+     * @brief Response callback function type with headers
      * @param data Pointer to response data
      * @param dataSize Size of response data
+     * @param headers Response headers as QMap (can be empty)
      * @param statusCode HTTP status code
      */
-    using ResponseCallback = std::function<void(const void *data, size_t dataSize, int statusCode)>;
+    using ResponseCallback = std::function<void(const void *data, size_t dataSize, 
+                                                const QMap<QString, QString> &headers, int statusCode)>;
+
+
 
     /**
      * @brief Progress callback for file downloads
@@ -117,6 +121,8 @@ public:
              ProgressCallback progressCallback,
              ErrorCallback errorCallback = nullptr);
 
+
+
     /**
      * @brief POST request (simple version)
      * @param path Request path
@@ -183,24 +189,15 @@ public:
      */
     void setPort(quint16 port);
 
-    /**
-     * @brief Set connection timeout
-     * @param timeoutMs Timeout in milliseconds
-     */
-    void setConnectTimeout(int timeoutMs);
 
-    /**
-     * @brief Set maximum response buffer size (for pagination)
-     * @param maxSize Maximum buffer size in bytes
-     */
-    void setMaxResponseSize(size_t maxSize);
+
+
 
     /**
      * @brief Enable/disable automatic redirect following
      * @param enable True to enable auto redirects
-     * @param maxRedirects Maximum number of redirects to follow
      */
-    void setAutoRedirect(bool enable, int maxRedirects = 5);
+    void setAutoRedirect(bool enable);
 
     /**
      * @brief Get current host
@@ -214,32 +211,9 @@ public:
      */
     quint16 port() const { return m_port; }
 
-    /**
-     * @brief Get connection timeout
-     * @return Timeout in milliseconds
-     */
-    int connectTimeout() const { return m_connectTimeoutMs; }
 
-signals:
-    /**
-     * @brief Signal emitted when request starts
-     * @param path Request path
-     */
-    void requestStarted(const QString &path);
 
-    /**
-     * @brief Signal emitted for download progress
-     * @param downloaded Bytes downloaded
-     * @param total Total bytes
-     */
-    void downloadProgress(qint64 downloaded, qint64 total);
 
-    /**
-     * @brief Signal emitted when redirect occurs
-     * @param originalUrl Original URL
-     * @param newUrl New URL after redirect
-     */
-    void redirected(const QString &originalUrl, const QString &newUrl);
 
 private:
     /**
@@ -270,6 +244,8 @@ private:
                                ResponseCallback responseCallback,
                                ProgressCallback progressCallback,
                                ErrorCallback errorCallback);
+
+
 
     /**
      * @brief Static callback method for dap-sdk full response (with headers)
@@ -313,10 +289,7 @@ private:
 
     QString m_host;
     quint16 m_port;
-    int m_connectTimeoutMs;
-    size_t m_maxResponseSize;
     bool m_autoRedirect;
-    int m_maxRedirects;
 
     // Thread safety
     mutable QMutex m_mutex;

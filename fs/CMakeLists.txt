@@ -55,7 +55,7 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
     dap_core
     dap_client
     dap_http_common
-    httpclient
+
     z
 )
 

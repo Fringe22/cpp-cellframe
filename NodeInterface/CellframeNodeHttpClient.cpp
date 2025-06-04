@@ -17,7 +17,7 @@ CellframeNodeHttpClient::~CellframeNodeHttpClient()
 // Send a POST request with JSON data and return the response body
 std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObject &jsonObject, bool isUnixSocket)
 {
-    qDebug() << "CellframeNodeHttpClient: Sending POST request to" << QString::fromStdString(uri);
+
 
     QString host;
     quint16 port = 80;
@@ -94,19 +94,19 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     bool requestError = false;
     int statusCode = 0;
 
-    // Set timeout (increased for large responses)
-    client.setConnectTimeout(30000);              // 30 seconds
-    client.setMaxResponseSize(100 * 1024 * 1024); // 100MB max response
+
+    
+
 
     // Send POST request
-    client.Post(path, requestData, "application/json", [&](const void *data, size_t dataSize, int status)
+    client.Post(path, requestData, "application/json", [&](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
                 {
                     // Success callback
+                    Q_UNUSED(headers)
                     statusCode = status;
                     if (data && dataSize > 0) {
                         responseData = QByteArray(static_cast<const char*>(data), dataSize);
-                        qDebug() << "CellframeNodeHttpClient: Received response, size:" << dataSize 
-                                 << "bytes, status:" << status;
+
                     } else {
                         qWarning() << "CellframeNodeHttpClient: Empty response data, status:" << status;
                     }
@@ -119,14 +119,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
                     requestCompleted = true;
                     eventLoop.quit(); });
 
-    // Set a timeout for the request
-    QTimer::singleShot(35000, &eventLoop, [&]()
-                       {
-        if (!requestCompleted) {
-            qWarning() << "CellframeNodeHttpClient: HTTP request timeout";
-            requestError = true;
-            eventLoop.quit();
-        } });
+    // No Qt timeout needed - SDK guarantees to call callbacks in all error scenarios
 
     // Wait for request to complete
     eventLoop.exec();
@@ -151,8 +144,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
         return std::string(); // Return empty string
     }
 
-    // Log response size for debugging
-    qDebug() << "CellframeNodeHttpClient: Returning response of" << responseData.size() << "bytes";
+
 
     // Return response data
     return responseData.toStdString();

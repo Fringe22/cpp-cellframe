@@ -3,7 +3,7 @@
 #include <string>
 #include <QObject>
 #include <QJsonObject>
-#include "httpclient/HttpClient.h"
+#include "HttpClient.h"
 
 /**
  * @brief CellframeNodeHttpClient class

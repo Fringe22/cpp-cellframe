@@ -19,7 +19,10 @@ file(GLOB_RECURSE HEADERS
 
 target_sources(${PROJECT_NAME} PRIVATE ${SOURCES} ${HEADERS})
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) 
+target_include_directories(${PROJECT_NAME} PUBLIC 
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../httpclient
+) 
 
 find_package(OpenSSL REQUIRED)
 
@@ -31,6 +34,7 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
     Qt6::Qml
     dap-ui-fs
     cellframe-ui-wallet
+    httpclient
     OpenSSL::SSL
     OpenSSL::Crypto
 )
