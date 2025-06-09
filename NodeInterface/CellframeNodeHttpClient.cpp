@@ -17,62 +17,58 @@ CellframeNodeHttpClient::~CellframeNodeHttpClient()
 // Send a POST request with JSON data and return the response body
 std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObject &jsonObject, bool isUnixSocket)
 {
-
-
+    qDebug() << "CellframeNodeHttpClient::post: uri =" << QString::fromStdString(uri) << "isUnixSocket =" << isUnixSocket;
+    
+    // Check if Unix socket is requested - not supported by HttpClient
+    if (isUnixSocket) {
+        qWarning() << "CellframeNodeHttpClient: Unix sockets are not supported by HttpClient. URI:" << QString::fromStdString(uri);
+        return std::string(); // Return empty string for Unix socket requests
+    }
+    
     QString host;
     quint16 port = 80;
     QString path = "/";
 
-    // Parse URI if not Unix socket
-    if (!isUnixSocket)
+    // Parse URI for TCP connection
+    QString uriStr = QString::fromStdString(uri);
+
+    // Parse protocol - ignore https for now since async API doesn't support SSL
+    if (uriStr.startsWith("https://"))
     {
-        QString uriStr = QString::fromStdString(uri);
+        qWarning() << "CellframeNodeHttpClient: HTTPS not supported, using HTTP";
+        port = 80;              // Use HTTP port instead
+        uriStr = uriStr.mid(8); // Remove "https://"
+    }
+    else if (uriStr.startsWith("http://"))
+    {
+        port = 80;
+        uriStr = uriStr.mid(7); // Remove "http://"
+    }
 
-        // Parse protocol - ignore https for now since async API doesn't support SSL
-        if (uriStr.startsWith("https://"))
-        {
-            qWarning() << "CellframeNodeHttpClient: HTTPS not supported, using HTTP";
-            port = 80;              // Use HTTP port instead
-            uriStr = uriStr.mid(8); // Remove "https://"
-        }
-        else if (uriStr.startsWith("http://"))
-        {
-            port = 80;
-            uriStr = uriStr.mid(7); // Remove "http://"
-        }
-
-        // Extract host, port and path
-        int slashPos = uriStr.indexOf('/');
-        QString hostPart;
-        if (slashPos != -1)
-        {
-            hostPart = uriStr.left(slashPos);
-            path = uriStr.mid(slashPos);
-        }
-        else
-        {
-            hostPart = uriStr;
-            path = "/";
-        }
-
-        // Parse host:port
-        int colonPos = hostPart.indexOf(':');
-        if (colonPos != -1)
-        {
-            host = hostPart.left(colonPos);
-            port = hostPart.mid(colonPos + 1).toUShort();
-        }
-        else
-        {
-            host = hostPart;
-        }
+    // Extract host, port and path
+    int slashPos = uriStr.indexOf('/');
+    QString hostPart;
+    if (slashPos != -1)
+    {
+        hostPart = uriStr.left(slashPos);
+        path = uriStr.mid(slashPos);
     }
     else
     {
-        // For Unix socket, use the path directly
-        host = QString::fromStdString(uri);
-        port = 0; // Indicate Unix socket
+        hostPart = uriStr;
         path = "/";
+    }
+
+    // Parse host:port
+    int colonPos = hostPart.indexOf(':');
+    if (colonPos != -1)
+    {
+        host = hostPart.left(colonPos);
+        port = hostPart.mid(colonPos + 1).toUShort();
+    }
+    else
+    {
+        host = hostPart;
     }
 
     // Create HTTP client
@@ -117,12 +113,31 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
                     qWarning() << "CellframeNodeHttpClient: HTTP error:" << errorCode << errorMsg;
                     requestError = true;
                     requestCompleted = true;
-                    eventLoop.quit(); });
+                    // Use QTimer::singleShot to ensure quit() is called in main thread
+                    QTimer::singleShot(0, [&eventLoop]() {
+                        eventLoop.quit();
+                    });
+                });
 
-    // No Qt timeout needed - SDK guarantees to call callbacks in all error scenarios
+    // Add timeout to prevent hanging if SDK fails to call callbacks
+    QTimer timeoutTimer;
+    timeoutTimer.setSingleShot(true);
+    timeoutTimer.setInterval(90000); // 90 seconds timeout (longer than dap-sdk 60s read timeout)
+    connect(&timeoutTimer, &QTimer::timeout, [&]() {
+        if (!requestCompleted) {
+                         qWarning() << "CellframeNodeHttpClient: Request timeout after 90 seconds";
+            requestError = true;
+            requestCompleted = true;
+            eventLoop.quit();
+        }
+    });
+    timeoutTimer.start();
 
     // Wait for request to complete
     eventLoop.exec();
+    
+    // Stop timeout timer
+    timeoutTimer.stop();
 
     // Enhanced error handling
     if (requestError)
