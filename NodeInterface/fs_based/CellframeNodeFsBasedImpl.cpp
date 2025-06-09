@@ -392,23 +392,17 @@ namespace cellframe_node
         std::string listen_path = node->configValue("cellframe-node", "cli-server", "listen-path");
         bool parsed = false;
 
-        qDebug() << "get_node_rpc_address: listen-address =" << QString::fromStdString(listen_address);
-        qDebug() << "get_node_rpc_address: listen-path =" << QString::fromStdString(listen_path);
-
         // IMPORTANT: HttpClient only supports TCP connections, not Unix sockets
         // Always prefer TCP (listen-address) over Unix socket (listen-path) for HTTP clients
         if (!listen_address.empty())
         {
             std::string path = get_first_from_config_array(listen_address, &parsed);
-            qDebug() << "get_node_rpc_address: Parsed TCP path =" << QString::fromStdString(path) << "parsed =" << parsed;
             if (!parsed)
             {
-                qDebug() << "Bad configuration: listen-address";
                 return "";
             }
             node_rpc_addr = "http://" + path;
             *is_unix_socket = false;
-            qDebug() << "get_node_rpc_address: Using TCP (forced for HttpClient), addr =" << QString::fromStdString(node_rpc_addr);
         }
         else if (!listen_path.empty())
         {
@@ -416,7 +410,6 @@ namespace cellframe_node
             std::string path = get_first_from_config_array(listen_path, &parsed);
             if (!parsed)
             {
-                qDebug() << "Bad configuration: listen-path";
                 return "";
             }
             node_rpc_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / path)).generic_string();
@@ -425,7 +418,6 @@ namespace cellframe_node
         }
         else
         {
-            qDebug() << "get_node_rpc_address: No listen-address or listen-path configured";
             return "";
         }
 
@@ -451,10 +443,8 @@ namespace cellframe_node
         else
         {
             bool is_unix_socket = false;
-            qDebug() << "nodeCommand: m_node_rpc_addr =" << QString::fromStdString(m_node_rpc_addr);
             std::string addr = m_node_rpc_addr.empty() ? get_node_rpc_address(this, node_maincfg_relative_path, &is_unix_socket)
                                                        : m_node_rpc_addr;
-            qDebug() << "nodeCommand: Final addr =" << QString::fromStdString(addr) << "is_unix_socket =" << is_unix_socket;
             std::string rpc_out = callNodeRPCCommand(tokenize_by(cmd, SPACES), addr, is_unix_socket, "");
             //        std::cout << "===== Node RPC-CLI command: "<<cmd<<"\n result: " << rpc_out <<  std::endl;
             return rpc_out;
@@ -470,10 +460,8 @@ namespace cellframe_node
             return "";
 
         bool is_unix_socket = false;
-        qDebug() << "nodeCommand_MAP: m_node_rpc_addr =" << QString::fromStdString(m_node_rpc_addr);
         std::string addr = m_node_rpc_addr.empty() ? get_node_rpc_address(this, node_maincfg_relative_path, &is_unix_socket)
                                                    : m_node_rpc_addr;
-        qDebug() << "nodeCommand_MAP: Final addr =" << QString::fromStdString(addr) << "is_unix_socket =" << is_unix_socket;
         std::string rpc_out = callNodeNewRPCCommand(cmd_map, addr, is_unix_socket, "");
         //        std::cout << "===== Node RPC-CLI command: "<<cmd<<"\n result: " << rpc_out <<  std::endl;
         return rpc_out;

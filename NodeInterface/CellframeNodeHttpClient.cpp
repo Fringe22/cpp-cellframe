@@ -17,8 +17,6 @@ CellframeNodeHttpClient::~CellframeNodeHttpClient()
 // Send a POST request with JSON data and return the response body
 std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObject &jsonObject, bool isUnixSocket)
 {
-    qDebug() << "CellframeNodeHttpClient::post: uri =" << QString::fromStdString(uri) << "isUnixSocket =" << isUnixSocket;
-    
     // Check if Unix socket is requested - not supported by HttpClient
     if (isUnixSocket) {
         qWarning() << "CellframeNodeHttpClient: Unix sockets are not supported by HttpClient. URI:" << QString::fromStdString(uri);
