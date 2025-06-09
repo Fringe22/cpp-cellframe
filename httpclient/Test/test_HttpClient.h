@@ -6,6 +6,9 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 
 #include <QtTest>
 #include "../HttpClient.h"
@@ -32,4 +35,7 @@ private slots:
 
     void testGetRequest();
     void testPostRequest();
+    void testStreamingRequest();
+    void testFileDownload();
+    void testResumeDownload();
 };

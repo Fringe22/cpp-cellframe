@@ -2,6 +2,12 @@
 #include <QDebug>
 #include <QThread>
 #include <QMutexLocker>
+#include <QFileInfo>
+#include <QDir>
+#include <QTimer>
+#include <QDateTime>
+#include <memory>
+#include <time.h>
 
 HttpClient::HttpClient(QObject *parent)
     : QObject(parent), m_host(""), m_port(0), m_autoRedirect(true)
@@ -44,7 +50,80 @@ void HttpClient::Get(const QString &path,
                           responseCallback, progressCallback, errorCallback);
 }
 
+void HttpClient::downloadFile(const QString &path,
+                              const QString &filePath,
+                              const QMap<QString, QString> &headers,
+                              SimpleProgressCallback progressCallback,
+                              ErrorCallback errorCallback,
+                              bool append)
+{
+    // Create directory if it doesn't exist
+    QFileInfo fileInfo(filePath);
+    QDir dir = fileInfo.absoluteDir();
+    if (!dir.exists()) {
+        dir.mkpath(".");
+    }
 
+    // Create file object
+    QFile *file = new QFile(filePath);
+    QIODevice::OpenMode openMode = append ? (QIODevice::WriteOnly | QIODevice::Append) 
+                                          : QIODevice::WriteOnly;
+    
+    if (!file->open(openMode)) {
+        QString errorMsg = QString("Failed to open file for writing: %1").arg(file->errorString());
+        if (errorCallback) {
+            errorCallback(-1, errorMsg);
+        }
+        delete file;
+        return;
+    }
+
+    qint64 existingSize = append ? file->size() : 0;
+    auto filePtr = std::shared_ptr<QFile>(file);
+    auto totalDownloaded = std::make_shared<size_t>(existingSize);
+
+    QString headersStr = headersToString(headers);
+    sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
+        // Response callback - записывает весь ответ в файл (для маленьких файлов)
+        [filePtr, progressCallback, totalDownloaded](const void *response, size_t responseSize, 
+                                                     const QMap<QString, QString> &/*headers*/, 
+                                                     int statusCode) {
+            if (statusCode == 200 && response && responseSize > 0) {
+                qint64 written = filePtr->write(static_cast<const char*>(response), responseSize);
+                if (written == static_cast<qint64>(responseSize)) {
+                    *totalDownloaded += responseSize;
+                    filePtr->close();
+                    
+                    if (progressCallback) {
+                        progressCallback(*totalDownloaded, *totalDownloaded);
+                    }
+                }
+            }
+        },
+        // Progress callback - записывает в файл и вызывает пользовательский callback
+        [filePtr, progressCallback, totalDownloaded](const void *data, size_t chunkSize, size_t totalSize) {
+            // Write chunk to file
+            if (data && chunkSize > 0) {
+                qint64 written = filePtr->write(static_cast<const char*>(data), chunkSize);
+                if (written == static_cast<qint64>(chunkSize)) {
+                    filePtr->flush();
+                    *totalDownloaded += chunkSize;
+                }
+            }
+
+            // Call user callback
+            if (progressCallback) {
+                progressCallback(*totalDownloaded, totalSize);
+            }
+        },
+        // Error callback - закрывает файл и вызывает пользовательский callback
+        [filePtr, errorCallback](int errCode, const QString &errorMsg) {
+            filePtr->close();
+            if (errorCallback) {
+                errorCallback(errCode, errorMsg);
+            }
+        });
+}
 
 void HttpClient::Post(const QString &path,
                       const QByteArray &data,
@@ -99,10 +178,6 @@ void HttpClient::setPort(quint16 port)
     m_port = port;
 }
 
-
-
-
-
 void HttpClient::setAutoRedirect(bool enable)
 {
     QMutexLocker locker(&m_mutex);
@@ -151,8 +226,6 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
         return;
     }
 
-
-
     // Create context for callbacks
     CallbackContext *context = new CallbackContext();
     context->responseCallback = responseCallback;
@@ -167,12 +240,10 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
         autoRedirect = m_autoRedirect;
     }
 
-
-
     // Choose appropriate request function based on features needed
     if (progressCallback)
     {
-        // Use async API with progress callback
+        // Use async API with progress callback (enables streaming)
         dap_client_http_request_async(
             nullptr,                                                              // Worker thread (null = auto select)
             qPrintable(host),                                                     // Host
@@ -194,7 +265,7 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
     }
     else
     {
-        // Use simple API for basic requests
+        // Use simple API for basic requests (no streaming)
         dap_client_http_request_simple_async(
             nullptr,                                                              // Worker thread (null = auto select)
             qPrintable(host),                                                     // Host
@@ -213,8 +284,6 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
         );
     }
 }
-
-
 
 void HttpClient::staticResponseCallbackFull(void *response,
                                             size_t responseSize,
@@ -253,17 +322,22 @@ void HttpClient::staticResponseCallbackFull(void *response,
     delete context;
 }
 
-void HttpClient::staticProgressCallback(size_t downloaded, size_t total, void *obj)
+void HttpClient::staticProgressCallback(void *data, size_t chunkSize, size_t totalSize, void *obj)
 {
     CallbackContext *context = static_cast<CallbackContext *>(obj);
     if (!context)
         return;
 
-    // Call user progress callback
+    // Update total downloaded counter
+    context->totalDownloaded += chunkSize;
+
+    // Call user progress callback with streaming data
     if (context->progressCallback)
     {
-        context->progressCallback(downloaded, total);
+        context->progressCallback(data, chunkSize, totalSize);
     }
+    
+    // DO NOT delete context here - it will be deleted in response or error callback
 }
 
 void HttpClient::staticErrorCallback(int errCode, void *obj)
@@ -295,6 +369,15 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
         case -5:
             errorMsg = "Invalid response";
             break;
+        case -6:
+            errorMsg = "Remote server disconnected before sending all data";
+            break;
+        case -7:
+            errorMsg = "Remote server replied only with headers";
+            break;
+        case -8:
+            errorMsg = "Remote server disconnected without reply";
+            break;
         default:
             if (errCode > 0)
             {
@@ -305,10 +388,18 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
             break;
         }
 
-        // Call user callback function
-        context->errorCallback(errCode, errorMsg);
+        // Call user callback function in main thread (critical for Qt event loops)
+        QTimer::singleShot(0, [context, errCode, errorMsg]() {
+            if (context->errorCallback) {
+                context->errorCallback(errCode, errorMsg);
+            }
+            // Clean up context after error
+            delete context;
+        });
     }
-
-    // Clean up context
-    delete context;
+    else
+    {
+        // Clean up context if no callback
+        delete context;
+    }
 }

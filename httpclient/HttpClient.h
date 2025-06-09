@@ -6,35 +6,20 @@
 #include <QMap>
 #include <QMutex>
 #include <QThread>
+#include <QFile>
 #include <functional>
 
-#ifndef DAP_CLIENT_HTTP_MOCK
-// Include DAP SDK headers when not mocking
+// Include DAP SDK headers
 extern "C"
 {
 #include "dap_client_http.h"
 #include "dap_http_header.h"
 }
-#else
-// Define minimal types needed for mocks
-typedef void (*dap_client_http_callback_data_t)(void *, size_t, void *, int);
-typedef void (*dap_client_http_callback_full_t)(void *, size_t, struct dap_http_header *, void *, int);
-typedef void (*dap_client_http_callback_error_t)(int, void *);
-typedef void (*dap_client_http_callback_progress_t)(size_t, size_t, void *);
-typedef int http_status_code_t;
-struct dap_http_header
-{
-    char name[256];
-    char value[1024];
-    size_t namesz, valuesz;
-    struct dap_http_header *next, *prev;
-};
-#endif
 
 /**
  * @brief HttpClient class - Qt wrapper for dap-sdk HTTP client
  * Replaces httplib functionality in the cellframe-wallet project
- * Now supports: headers in callbacks, redirects, streaming, thread safety, pagination
+ * Now supports: headers in callbacks, redirects, streaming, thread safety, file downloads
  */
 class HttpClient : public QObject
 {
@@ -50,14 +35,20 @@ public:
     using ResponseCallback = std::function<void(const void *data, size_t dataSize, 
                                                 const QMap<QString, QString> &headers, int statusCode)>;
 
-
+    /**
+     * @brief Progress callback for streaming/file downloads
+     * @param data Pointer to chunk data (for streaming mode)
+     * @param chunkSize Size of current chunk
+     * @param totalSize Total size if known (0 if unknown)
+     */
+    using ProgressCallback = std::function<void(const void *data, size_t chunkSize, size_t totalSize)>;
 
     /**
-     * @brief Progress callback for file downloads
+     * @brief Simple progress callback (legacy compatibility)
      * @param downloaded Number of bytes downloaded
      * @param total Total bytes to download (0 if unknown)
      */
-    using ProgressCallback = std::function<void(size_t downloaded, size_t total)>;
+    using SimpleProgressCallback = std::function<void(size_t downloaded, size_t total)>;
 
     /**
      * @brief Error callback function type
@@ -108,11 +99,11 @@ public:
              ErrorCallback errorCallback = nullptr);
 
     /**
-     * @brief GET request with progress callback
+     * @brief GET request with progress callback (enables streaming if conditions met)
      * @param path Request path
      * @param headers Request headers
      * @param responseCallback Response callback function
-     * @param progressCallback Progress callback function
+     * @param progressCallback Progress callback function (enables streaming)
      * @param errorCallback Error callback function
      */
     void Get(const QString &path,
@@ -121,7 +112,21 @@ public:
              ProgressCallback progressCallback,
              ErrorCallback errorCallback = nullptr);
 
-
+    /**
+     * @brief Download file with streaming support
+     * @param path Request path
+     * @param filePath Local file path to save
+     * @param headers Request headers
+     * @param progressCallback Progress callback for download tracking
+     * @param errorCallback Error callback function
+     * @param append Whether to append to existing file (resume download)
+     */
+    void downloadFile(const QString &path,
+                      const QString &filePath,
+                      const QMap<QString, QString> &headers = QMap<QString, QString>(),
+                      SimpleProgressCallback progressCallback = nullptr,
+                      ErrorCallback errorCallback = nullptr,
+                      bool append = false);
 
     /**
      * @brief POST request (simple version)
@@ -189,10 +194,6 @@ public:
      */
     void setPort(quint16 port);
 
-
-
-
-
     /**
      * @brief Enable/disable automatic redirect following
      * @param enable True to enable auto redirects
@@ -201,38 +202,34 @@ public:
 
     /**
      * @brief Get current host
-     * @return Host
+     * @return Current host
      */
     QString host() const { return m_host; }
 
     /**
      * @brief Get current port
-     * @return Port
+     * @return Current port
      */
     quint16 port() const { return m_port; }
 
-
-
-
-
 private:
     /**
-     * @brief Convert headers to string
+     * @brief Convert headers map to string format
      * @param headers Headers map
-     * @return Headers string
+     * @return Headers as string
      */
     QString headersToString(const QMap<QString, QString> &headers);
 
     /**
-     * @brief Thread-safe helper function to send request
+     * @brief Send request in thread-safe manner
      * @param method HTTP method
-     * @param path Path
-     * @param data Data (can be nullptr)
-     * @param dataSize Data size
+     * @param path Request path
+     * @param data Request data
+     * @param dataSize Size of request data
      * @param contentType Content type
-     * @param headers Headers
-     * @param responseCallback Simple response callback
-     * @param progressCallback Progress callback
+     * @param headers Headers string
+     * @param responseCallback Response callback
+     * @param progressCallback Progress callback (enables streaming if not null)
      * @param errorCallback Error callback
      */
     void sendRequestThreadSafe(const QString &method,
@@ -245,15 +242,8 @@ private:
                                ProgressCallback progressCallback,
                                ErrorCallback errorCallback);
 
-
-
     /**
-     * @brief Static callback method for dap-sdk full response (with headers)
-     * @param response Pointer to response data
-     * @param responseSize Response data size
-     * @param headers Response headers
-     * @param obj User pointer
-     * @param statusCode HTTP status code
+     * @brief Static callback for DAP SDK response (full)
      */
     static void staticResponseCallbackFull(void *response,
                                            size_t responseSize,
@@ -262,29 +252,34 @@ private:
                                            http_status_code_t statusCode);
 
     /**
-     * @brief Static callback method for progress updates
-     * @param downloaded Downloaded bytes
-     * @param total Total bytes
-     * @param obj User pointer
+     * @brief Static callback for DAP SDK progress (streaming data)
      */
-    static void staticProgressCallback(size_t downloaded, size_t total, void *obj);
+    static void staticProgressCallback(void *data, size_t chunkSize, size_t totalSize, void *obj);
 
     /**
-     * @brief Static callback method for dap-sdk errors
-     * @param errCode Error code
-     * @param obj User pointer
+     * @brief Static callback for DAP SDK errors
      */
     static void staticErrorCallback(int errCode, void *obj);
 
-    // Context structure for callbacks
+    /**
+     * @brief Context structure for callbacks
+     */
     struct CallbackContext
     {
         ResponseCallback responseCallback;
         ProgressCallback progressCallback;
         ErrorCallback errorCallback;
         HttpClient *client;
-
-        CallbackContext() : client(nullptr) {}
+        QFile *file;  // For file downloads
+        size_t totalDownloaded;  // Track total downloaded for file operations
+        
+        CallbackContext() : client(nullptr), file(nullptr), totalDownloaded(0) {}
+        ~CallbackContext() {
+            if (file) {
+                file->close();
+                delete file;
+            }
+        }
     };
 
     QString m_host;
