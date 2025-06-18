@@ -9,7 +9,7 @@
 #include <QJsonObject>
 
 #include "CellframeNode.h"
-#include "CommandKeys.h"
+#include "Helpers/CommandKeys.h"
 #include "dap_chain_wallet.h"
 #include "DapFs.h"
 
@@ -22,7 +22,7 @@ public:
 
     static QJsonArray getWalletList(const QStringList &pathList);
     static QString getWalletStatus(const fs::path &file);
-    static QString getWalletAddress(const QString& walletName, const QString& walletPath, const QString& networkName);
+    static QString getWalletAddress(const QString& walletName, const QString& walletPath, const QString& networkName, unsigned int &res);
 
     static QPair<bool, QString> createWallet(const QString& walletName, const QString& walletPath, const QString& signature, const QString& hash = "", const QString& password = "");
     static QVariant activateOrDeactivateWallet(const QString &walletName, const QString& walletPath, const QString& command, const QString& ttl = "60", const QString& password = "");

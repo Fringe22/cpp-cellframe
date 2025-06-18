@@ -90,9 +90,9 @@ QString DapWalletInterface::getWalletStatus(const fs::path &file)
     return result;
 }
 
-QString DapWalletInterface::getWalletAddress(const QString& walletName, const QString& walletPath, const QString& networkName)
+QString DapWalletInterface::getWalletAddress(const QString& walletName, const QString& walletPath, const QString& networkName, unsigned int &res)
 {
-    unsigned int res = 0;
+
     QString fileName = walletName + ".dwallet";
     std::string stdWalletPath = walletPath.toStdString();
     const char *a_wallet_path = stdWalletPath.c_str();

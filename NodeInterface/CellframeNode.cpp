@@ -1,6 +1,6 @@
 #include <iostream>
 #include "CellframeNode.h"
-#include "CommandKeys.h"
+#include "Helpers/CommandKeys.h"
 
 #if (defined (LINUX) || defined (__linux__))
 #include "./os/linux/CellframeNodeLinuxImpl.h"
@@ -15,6 +15,11 @@
 #ifdef Q_OS_MACOS
 #include "./os/macos/CellframeNodeMacosImpl.h"
 #include "./os/macos/CellframeNodeMacosRemoteImpl.h"
+#endif
+
+#ifdef Q_OS_IOS
+#include "./os/ios/CellframeNodeIosImpl.h"
+#include "./os/ios/CellframeNodeIosRemoteImpl.h"
 #endif
 
 namespace cellframe_node {
@@ -50,6 +55,16 @@ std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_addre
             return std::shared_ptr<ICellframeNode> (new CellframeNodeMacosImpl(node_address));
         }
         return std::shared_ptr<ICellframeNode> (new CellframeNodeMacosRemoteImpl(node_address));
+
+    #endif
+
+    #if (defined (Q_OS_IOS))
+//        std::cout << "Requested iOS Node interface to "<<node_address<<std::endl;
+        if(node_address == Dap::NodeMode::LOCAL_MODE.toStdString())
+        {
+            return std::shared_ptr<ICellframeNode> (new CellframeNodeIosImpl(node_address));
+        }
+        return std::shared_ptr<ICellframeNode> (new CellframeNodeIosRemoteImpl(node_address));
 
     #endif
 }

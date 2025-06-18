@@ -7,7 +7,11 @@
 #include <regex>
 #include <sstream>
 #include <memory>
+
+#ifndef Q_OS_IOS
 #include <QProcess>
+#endif
+
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -102,6 +106,7 @@ namespace cellframe_node
 
     std::string callShellCommandForStdout(std::string bin, std::vector<std::string> params)
     {
+    #ifndef Q_OS_IOS
         QProcess process;
         process.setProgram(QString::fromStdString(bin));
         process.setArguments(fromStdStringContainer(params.begin(), params.end()));
@@ -112,6 +117,8 @@ namespace cellframe_node
 
         QByteArray res = process.readAllStandardOutput();
         return std::string(res.data(), res.size());
+    #endif
+        return "";
     }
 
     std::string callNodeRPCCommand(std::vector<std::string> params,
