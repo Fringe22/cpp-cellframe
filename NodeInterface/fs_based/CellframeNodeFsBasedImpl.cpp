@@ -112,9 +112,7 @@ namespace cellframe_node
         process.start();
 
         if (!process.waitForFinished(180000))
-            qWarning() << QString("===== callShellCommandForStdout. Timeout request. Error string: %2. Error number: %3.")
-                              .arg(process.errorString())
-                              .arg(process.error());
+            qWarning() << "Shell command timeout. Error:" << process.errorString() << "Code:" << process.error();
 
         QByteArray res = process.readAllStandardOutput();
         return std::string(res.data(), res.size());
@@ -563,6 +561,8 @@ namespace cellframe_node
             port = atoi(tokenize_by(addr_string, SYM_COLON)[1].c_str());
         else // get canonical path to notify pipe
             node_notification_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / node_notification_addr)).generic_string();
+
+        qDebug()<<"NOTIFICATION CONNECT DATA: " << node_notification_addr << " : " << port;
 
         if (is_unix_socket)
             return std::shared_ptr<notify::CellframeNotificationChannel>(new notify::NotificationChannelLocalSocketImpl(node_notification_addr));
