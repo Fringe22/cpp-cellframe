@@ -59,3 +59,21 @@ target_include_directories(${PROJECT_NAME} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
+
+# Add tests if enabled and not on iOS
+if(NOT IOS AND WALLET_TEST_ENABLED)
+    # Check if HttpClient tests should be built based on TEST_GROUPS
+    if("${TEST_GROUPS}" STREQUAL "all")
+        set(ENABLE_HTTPCLIENT ON)
+    else()
+        string(FIND "${TEST_GROUPS}" "HttpClient" HTTPCLIENT_FOUND)
+        if(NOT ${HTTPCLIENT_FOUND} EQUAL -1)
+            set(ENABLE_HTTPCLIENT ON)
+        endif()
+    endif()
+
+    if(ENABLE_HTTPCLIENT AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test")
+        message(STATUS "Adding HttpClient tests")
+        add_subdirectory(Test HttpClient_Test_build)
+    endif()
+endif()
