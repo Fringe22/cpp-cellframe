@@ -89,7 +89,10 @@ void CellframeNodeQmlWrapper::stopNode()
 
 void CellframeNodeQmlWrapper::configCommand(std::string cmd)
 {
-    (void) QtConcurrent::run([this, cmd]{
-        cellframe_node::getCellframeNodeInterface(DapNodeMode::getNodeMode()==DapNodeMode::LOCAL ? "local": DapNodeMode::getRPCAddress())->configCommand(cmd);
+    // Create a copy to avoid potential shared data issues
+    std::string cmdCopy = cmd;
+    
+    (void) QtConcurrent::run([this, cmdCopy]{
+        cellframe_node::getCellframeNodeInterface(DapNodeMode::getNodeMode()==DapNodeMode::LOCAL ? "local": DapNodeMode::getRPCAddress())->configCommand(cmdCopy);
     });
 }
