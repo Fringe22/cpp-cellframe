@@ -89,7 +89,83 @@ namespace cellframe_node
 
     std::vector<std::string> tokenize_by(const std::string &str, ETokenizeBy by)
     {
+        if(by == SPACES)
+        {
+            return tokenize_by_space(str);
+        }
         return tokenize(str, RE_TOKENIZE_MAP[by]);
+    }
+
+    std::vector<std::string> tokenize_by_space(const std::string &str)
+    {
+        std::vector<std::string> result;
+        std::string token;
+        std::vector<std::string> commaGroup;
+        bool inQuotes = false;
+
+        auto flushGroup = [&]() {
+            if (!commaGroup.empty())
+            {
+                if (commaGroup.size() == 1)
+                    result.push_back(commaGroup[0]);
+                else
+                {
+                    std::string joined = commaGroup[0];
+                    for (size_t i = 1; i < commaGroup.size(); ++i)
+                        joined += "," + commaGroup[i];
+                    result.push_back(joined);
+                }
+                commaGroup.clear();
+            }
+        };
+
+        for (size_t i = 0; i < str.size(); ++i)
+        {
+            char c = str[i];
+
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+
+            if (inQuotes)
+            {
+                token += c;
+                continue;
+            }
+
+            if (c == ',')
+            {
+                if (!token.empty())
+                {
+                    commaGroup.push_back(token);
+                    token.clear();
+                }
+                continue;
+            }
+
+            if (std::isspace(c))
+            {
+                if (!token.empty())
+                {
+                    commaGroup.push_back(token);
+                    token.clear();
+                }
+                flushGroup();
+                continue;
+            }
+
+            token += c;
+        }
+
+        if (!token.empty())
+        {
+            commaGroup.push_back(token);
+        }
+        flushGroup();
+
+        return result;
     }
 
     std::string join(const std::vector<std::string> &strings, const std::string &delimeter)
