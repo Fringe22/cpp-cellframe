@@ -87,15 +87,6 @@ namespace cellframe_node
         {SYM_COLON, std::regex(":")},
     };
 
-    std::vector<std::string> tokenize_by(const std::string &str, ETokenizeBy by)
-    {
-        if(by == SPACES)
-        {
-            return tokenize_by_space(str);
-        }
-        return tokenize(str, RE_TOKENIZE_MAP[by]);
-    }
-
     std::vector<std::string> tokenize_by_space(const std::string &str)
     {
         std::vector<std::string> result;
@@ -166,6 +157,15 @@ namespace cellframe_node
         flushGroup();
 
         return result;
+    }
+
+    std::vector<std::string> tokenize_by(const std::string &str, ETokenizeBy by)
+    {
+        if(by == SPACES)
+        {
+            return tokenize_by_space(str);
+        }
+        return tokenize(str, RE_TOKENIZE_MAP[by]);
     }
 
     std::string join(const std::vector<std::string> &strings, const std::string &delimeter)
