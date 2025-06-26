@@ -60,9 +60,6 @@ class CellframeNodeFsBasedImpl: public ICellframeNode {
 
         void setNodeRpcAddress(const std::string& addr);
         void setIsRemoteNode(bool isRemote) { m_remoteNode = isRemote; }
-    protected:
-
-        static const std::string REMOTE_NODE_ADDR;
 
     private:
 
