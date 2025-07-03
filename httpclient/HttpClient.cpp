@@ -388,14 +388,11 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
             break;
         }
 
-        // Call user callback function in main thread (critical for Qt event loops)
-        QTimer::singleShot(0, [context, errCode, errorMsg]() {
-            if (context->errorCallback) {
-                context->errorCallback(errCode, errorMsg);
-            }
-            // Clean up context after error
-            delete context;
-        });
+        // Call user callback function directly
+        context->errorCallback(errCode, errorMsg);
+        
+        // Clean up context after error
+        delete context;
     }
     else
     {
