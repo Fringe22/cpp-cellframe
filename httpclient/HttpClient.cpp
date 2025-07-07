@@ -84,7 +84,7 @@ void HttpClient::downloadFile(const QString &path,
 
     QString headersStr = headersToString(headers);
     sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
-        // Response callback - записывает весь ответ в файл (для маленьких файлов)
+        // Response callback
         [filePtr, progressCallback, totalDownloaded](const void *response, size_t responseSize, 
                                                      const QMap<QString, QString> &/*headers*/, 
                                                      int statusCode) {
@@ -100,7 +100,7 @@ void HttpClient::downloadFile(const QString &path,
                 }
             }
         },
-        // Progress callback - записывает в файл и вызывает пользовательский callback
+        // Progress callback
         [filePtr, progressCallback, totalDownloaded](const void *data, size_t chunkSize, size_t totalSize) {
             // Write chunk to file
             if (data && chunkSize > 0) {
@@ -116,7 +116,7 @@ void HttpClient::downloadFile(const QString &path,
                 progressCallback(*totalDownloaded, totalSize);
             }
         },
-        // Error callback - закрывает файл и вызывает пользовательский callback
+        // Error callback
         [filePtr, errorCallback](int errCode, const QString &errorMsg) {
             filePtr->close();
             if (errorCallback) {
@@ -388,14 +388,11 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
             break;
         }
 
-        // Call user callback function in main thread (critical for Qt event loops)
-        QTimer::singleShot(0, [context, errCode, errorMsg]() {
-            if (context->errorCallback) {
-                context->errorCallback(errCode, errorMsg);
-            }
-            // Clean up context after error
-            delete context;
-        });
+        // Call user callback function directly
+        context->errorCallback(errCode, errorMsg);
+        
+        // Clean up context after error
+        delete context;
     }
     else
     {
