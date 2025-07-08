@@ -57,8 +57,9 @@ void NotificationChannelTcpSocketImpl::socketStateChanged(QAbstractSocket::Socke
     {
         QTimer::singleShot(1000, [this](){
             if(!m_addr.empty() && m_port)
-                qDebug() << "=== Try reconnect "<<QString::fromStdString(m_addr); 
-                m_socket->connectToHost(QString::fromStdString(m_addr), m_port);
+                qDebug() << "=== Try reconnect "<<QString::fromStdString(m_addr);
+                if(m_socket)
+                    m_socket->connectToHost(QString::fromStdString(m_addr), m_port);
         });
     }
     notifyStatusCallbacks(status());
