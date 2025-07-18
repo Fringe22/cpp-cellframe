@@ -210,6 +210,7 @@ namespace cellframe_node
         request_obj["params"] = [&params]()
         {QJsonArray jsonobj = {QString::fromStdString(join(params, ";"))}; return jsonobj; }();
         request_obj["id"] = cmd_id;
+        request_obj["version"] = "2";
 
         std::string response = CellframeNodeHttpClient::postJson(uri, request_obj, is_unix_socket);
         cmd_id++;
@@ -228,6 +229,7 @@ namespace cellframe_node
         request_obj["method"] = params.value("method").toString();
         request_obj["arguments"] = QJsonDocument::fromJson(params.value("arguments").toByteArray()).object();
         request_obj["id"] = cmd_id;
+        request_obj["version"] = "2";
 
         if (!params.value("subcommand").isNull())
         {
