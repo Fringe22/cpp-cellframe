@@ -11,9 +11,10 @@ CellframeNodeQmlWrapper::CellframeNodeQmlWrapper(QQmlApplicationEngine *engine, 
 {
     m_engine->rootContext()->setContextProperty("cellframeNodeWrapper", this);
 
-#ifndef Q_OS_ANDROID
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     m_updateNodeServiceStatusTimer = new QTimer(this);
     connect(m_updateNodeServiceStatusTimer, &QTimer::timeout, this, [this] (){
+        nodeInstalled();
         nodeServiceLoaded();
         nodeRunning();
         emit signalServiceLoadedChange();
