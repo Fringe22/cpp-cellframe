@@ -116,27 +116,32 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
 //Example
 //    DapWalletInterface::createWallet("testWalletMan", "/opt/cellframe-dashboard/data/wallet", "sig_dil", "0x489cd5dbc708c7e541de4d7cd91ce6d0f1613573b7fc5b40d3942ccb9555cf35");
                                                                                                            ///hash - sha256
-    std::string std_string_walletName = walletName.toStdString();
-    std::string std_string_walletPath = walletPath.toStdString();
-    std::string std_string_hash       = hash.toStdString();
-    std::string std_string_signature  = signature.toStdString();
-    std::string std_string_password   = password.toStdString();
+    std::string std_string_walletName      = walletName.toStdString();
+    std::string std_string_walletPath      = walletPath.toStdString();
+    std::string std_string_hash            = hash.toStdString();
+    std::string std_string_password        = password.toStdString();
+    std::string std_string_signature_type  = signature.toStdString();
 
-    const char *s_wallet_name     = std_string_walletName.c_str();
-    const char *s_wallet_path     = std_string_walletPath.c_str();
-    const char *s_wallet_hash     = std_string_hash.c_str();
-    const char *s_wallet_sign     = std_string_signature.c_str();
-    const char *s_wallet_password = NULL;
+    QStringList signList = signature.split(" ", Qt::SkipEmptyParts);
+    if(signList.count() > 1)
+        std_string_signature_type  = signList.first().toStdString();
+
+
+    const char *s_wallet_name      = std_string_walletName.c_str();
+    const char *s_wallet_path      = std_string_walletPath.c_str();
+    const char *s_wallet_hash      = std_string_hash.c_str();
+    const char *s_wallet_sign_type = std_string_signature_type.c_str();
+    const char *s_wallet_password  = NULL;
 
     if(!password.isEmpty())
         s_wallet_password= std_string_password.c_str();
 
-    dap_sign_type_t l_sig_type = dap_sign_type_from_str(s_wallet_sign);
+    dap_sign_type_t l_sig_type = dap_sign_type_from_str(s_wallet_sign_type);
     dap_chain_wallet_t *l_wallet = NULL;
 
     if ( l_sig_type.type == SIG_TYPE_NULL )
     {
-        qWarning()<< "Invalid signature type '%s'" << s_wallet_sign <<" , you can use the following: " << dap_sign_get_str_recommended_types();
+        qWarning()<< "Invalid signature type '%s'" << s_wallet_sign_type <<" , you can use the following: " << dap_sign_get_str_recommended_types();
         return qMakePair(false, QString("Invalid signature type"));
     }
 
@@ -149,19 +154,17 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
     // Check if this is a multi-signature request
     if (l_sig_type.type == SIG_TYPE_MULTI_CHAINED)
     {
-        // Parse signatures string (comma-separated)
-        QStringList signaturesList = signature.split(",", Qt::SkipEmptyParts);
-        if (signaturesList.size() < 2)
+        if (signList.size() < 2)
         {
             qWarning() << "For multi-signature wallet, at least 2 signature types must be specified";
             return qMakePair(false, QString("For multi-signature wallet, at least 2 signature types must be specified"));
         }
 
         // Validate each signature type
-        dap_sign_type_t l_types[signaturesList.size()];
+        dap_sign_type_t l_types[signList.size()];
         size_t l_count_signs = 0;
         
-        for (const QString& sigStr : signaturesList)
+        for (const QString& sigStr : signList)
         {
             std::string std_sig_str = sigStr.trimmed().toStdString();
             const char* sig_c_str = std_sig_str.c_str();
