@@ -7,31 +7,26 @@ set(SDK_INTERFACE_INCLUDED TRUE)
 
 project(sdk-interface)
 
-find_package(Qt6 COMPONENTS Core Gui Network Core5Compat REQUIRED)
-
 add_library(${PROJECT_NAME} STATIC)
 
-file(GLOB_RECURSE SOURCES
+file(GLOB_RECURSE ALL_SOURCES
     *.cpp
 )
 
-file(GLOB_RECURSE HEADERS
+file(GLOB_RECURSE ALL_HEADERS
     *.h
 )
 
+# Exclude test files from the main library
 list(FILTER ALL_SOURCES EXCLUDE REGEX "Test/.*")
 list(FILTER ALL_HEADERS EXCLUDE REGEX "Test/.*")
 
-target_sources(${PROJECT_NAME} PRIVATE ${SOURCES} ${HEADERS})
+target_sources(${PROJECT_NAME} PRIVATE ${ALL_SOURCES} ${ALL_HEADERS})
 
 target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) 
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Network
-    Qt6::Core5Compat
     dap_core
     dap_crypto
     cellframe-node-interface
@@ -40,5 +35,16 @@ target_link_libraries(${PROJECT_NAME}
     dap_compose
     z
 ) 
+
+# Set C++17 standard for this interface
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+)
+
+# Add Test subdirectory if it exists
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test/CMakeLists.txt")
+    add_subdirectory(Test)
+endif()
 
 enable_testing()

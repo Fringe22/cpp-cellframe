@@ -117,28 +117,8 @@ DapCertificateInterface::loadCertificateFromFile(const std::string& filePath)
 }
 
 DapCertificateInterface::CertificateResult 
-DapCertificateInterface::findCertificateByName(const std::string& certName)
+DapCertificateInterface::loadCertificate(const std::string& certPathOrName)
 {
-    if(certName.empty())
-    {
-        return CertificateResult(false, "Certificate name is empty");
-    }
-    
-    // Find certificate by name in system using SDK function
-    dap_cert_t* cert = dap_cert_find_by_name(certName.c_str());
-    if(!cert)
-    {
-        return CertificateResult(false, "Certificate not found by name: " + certName);
-    }
-    
-    return CertificateResult(true, "", cert);
-}
-
-DapCertificateInterface::CertificateResult 
-DapCertificateInterface::loadCertificate(const std::string& certPathOrName, bool& wasLoadedFromFile)
-{
-    wasLoadedFromFile = false;
-    
     if(certPathOrName.empty())
     {
         return CertificateResult(false, "Certificate path or name is empty");
@@ -147,17 +127,11 @@ DapCertificateInterface::loadCertificate(const std::string& certPathOrName, bool
     if(isFilePath(certPathOrName))
     {
         // Load certificate from file
-        auto result = loadCertificateFromFile(certPathOrName);
-        if(result.success)
-        {
-            wasLoadedFromFile = true;
-        }
-        return result;
+        return loadCertificateFromFile(certPathOrName);
     }
     else
     {
-        // Find certificate by name in system
-        return findCertificateByName(certPathOrName);
+        return CertificateResult(false, "Certificate not found");
     }
 }
 
@@ -187,10 +161,8 @@ DapCertificateInterface::getPublicKey(dap_cert_t* cert, const std::string& forma
 std::pair<bool, std::string> 
 DapCertificateInterface::getPublicKeyFromPath(const std::string& certPathOrName, const std::string& format)
 {
-    bool wasLoadedFromFile = false;
-    
-    // Load certificate from file or find by name
-    auto certResult = loadCertificate(certPathOrName, wasLoadedFromFile);
+    // Load certificate from file
+    auto certResult = loadCertificate(certPathOrName);
     if(!certResult.success)
     {
         return {false, ""};
@@ -199,11 +171,9 @@ DapCertificateInterface::getPublicKeyFromPath(const std::string& certPathOrName,
     // Get public key from certificate
     auto keyResult = getPublicKey(certResult.certificate, format);
     
-    // Clean up certificate if it was loaded from file
-    if(wasLoadedFromFile && certResult.certificate)
+    // Clean up certificate since it was loaded from file
+    if(certResult.certificate)
     {
-        // Only delete certificates that were loaded from files
-        // System certificates are managed by the SDK
         dap_cert_delete(certResult.certificate);
     }
     

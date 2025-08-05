@@ -42,12 +42,12 @@ public:
     DapCertificateInterface() = default;
     ~DapCertificateInterface() = default;
     
+    // Certificate operations
     static CertificateResult createCertificate(const std::string& certName, dap_enc_key_type_t keyType);
     static OperationResult addMetadata(dap_cert_t* cert, const MetadataMap& metadata);
     static OperationResult saveCertificate(dap_cert_t* cert, const std::string& directoryPath);
     static CertificateResult loadCertificateFromFile(const std::string& filePath);
-    static CertificateResult findCertificateByName(const std::string& certName);
-    static CertificateResult loadCertificate(const std::string& certPathOrName, bool& wasLoadedFromFile);
+    static CertificateResult loadCertificate(const std::string& certPathOrName);
     static std::pair<bool, std::string> getPublicKey(dap_cert_t* cert, const std::string& format = "hex");
     static std::pair<bool, std::string> getPublicKeyFromPath(const std::string& certPathOrName, const std::string& format = "hex");
     static bool isFilePath(const std::string& input);
