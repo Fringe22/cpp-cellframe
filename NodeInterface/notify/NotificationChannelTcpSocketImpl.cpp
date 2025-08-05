@@ -55,11 +55,13 @@ void NotificationChannelTcpSocketImpl::socketStateChanged(QAbstractSocket::Socke
 {
     if (socketState == QTcpSocket::UnconnectedState) 
     {
-        QTimer::singleShot(1000, [this](){
-            if(!m_addr.empty() && m_port)
+        QTimer::singleShot(1000, [this]()
+        {
+            if(!m_addr.empty() && m_port && m_socket && m_socket->isValid())
+            {
                 qDebug() << "=== Try reconnect "<<QString::fromStdString(m_addr);
-                if(m_socket)
-                    m_socket->connectToHost(QString::fromStdString(m_addr), m_port);
+                m_socket->connectToHost(QString::fromStdString(m_addr), m_port);
+            }
         });
     }
     notifyStatusCallbacks(status());

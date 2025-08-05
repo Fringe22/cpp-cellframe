@@ -54,9 +54,13 @@ void NotificationChannelLocalSocketImpl::socketStateChanged(QLocalSocket::LocalS
     qDebug() << "=== Local Socket state changed "<<socketState;
     if (socketState == QLocalSocket::UnconnectedState)
     {
-         QTimer::singleShot(1000, [this](){
-                qDebug() << "=== Try reconnect "<<QString::fromStdString(m_addr); 
-                m_socket->connectToServer(QString::fromStdString(m_addr))  ; 
+        QTimer::singleShot(1000, [this]()
+        {
+            if(!m_addr.empty() && m_socket && m_socket->isValid())
+            {
+                qDebug() << "=== Try reconnect "<<QString::fromStdString(m_addr);
+                m_socket->connectToServer(QString::fromStdString(m_addr));
+            }
         });
     }
     notifyStatusCallbacks(status());
