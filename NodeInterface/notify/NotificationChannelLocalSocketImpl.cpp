@@ -1,13 +1,14 @@
-
 #include "NotificationChannelLocalSocketImpl.h"
 #include <QDebug>
 #include <QThread>
 #include <QTimer>
+#include <QPointer>
+
 namespace cellframe_node {
 namespace notify {
 
 NotificationChannelLocalSocketImpl::NotificationChannelLocalSocketImpl(const std::string &addr):QObject(nullptr),
-                                                                                                CellframeNotificationChannel()
+    CellframeNotificationChannel()
 {
     qDebug() << "CellframeNode Notify Channel LOCALSOCKET CTOR - "<< QString::fromStdString(addr);
 
@@ -49,17 +50,18 @@ void NotificationChannelLocalSocketImpl::socketReadyRead()
     }
 }
 
-void NotificationChannelLocalSocketImpl::socketStateChanged(QLocalSocket::LocalSocketState  socketState)
+void NotificationChannelLocalSocketImpl::socketStateChanged(QLocalSocket::LocalSocketState socketState)
 {
-    qDebug() << "=== Local Socket state changed "<<socketState;
+    qDebug() << "=== Local Socket state changed " << socketState;
     if (socketState == QLocalSocket::UnconnectedState)
     {
-        QTimer::singleShot(1000, [this]()
+        QPointer<NotificationChannelLocalSocketImpl> self(this);
+        QTimer::singleShot(1000, [self]()
         {
-            if(!m_addr.empty() && m_socket && m_socket->isValid())
-            {
-                qDebug() << "=== Try reconnect "<<QString::fromStdString(m_addr);
-                m_socket->connectToServer(QString::fromStdString(m_addr));
+           if(!self.isNull() && !self->m_addr.empty() && self->m_socket)
+           {
+               qDebug() << "=== Try reconnect "<<QString::fromStdString(self->m_addr);
+               self->m_socket->connectToServer(QString::fromStdString(self->m_addr));
             }
         });
     }
