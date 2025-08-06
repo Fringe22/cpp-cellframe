@@ -13,29 +13,31 @@
 #include "DapFs.h"
 namespace cellframe_node
 {
-namespace notify {
+    namespace notify
+    {
 
-namespace fs = dap_fs;
+        namespace fs = dap_fs;
 
-class NotificationChannelTcpSocketImpl:  public QObject, public CellframeNotificationChannel {
-    
-    Q_OBJECT
+        class NotificationChannelTcpSocketImpl : public QObject, public CellframeNotificationChannel
+        {
 
-    public:
-        NotificationChannelTcpSocketImpl(const std::string &addr,int port);
-        virtual E_NOTIFY_STATUS status();
-        
-    private slots:
-        void socketReadyRead();
-        void socketStateChanged(QAbstractSocket::SocketState socketState);
+            Q_OBJECT
 
-    private:
-        std::string m_addr;
-        int m_port;
-        QTcpSocket *m_socket;
-};
+        public:
+            NotificationChannelTcpSocketImpl(const std::string &addr, int port);
+            virtual E_NOTIFY_STATUS status();
 
-} //namespace notify
-} //namespace cellframe_node
+        private slots:
+            void socketReadyRead();
+            void socketStateChanged(QAbstractSocket::SocketState socketState);
+
+        private:
+            std::string m_addr;
+            int m_port;
+            QTcpSocket *m_socket;
+        };
+
+    } // namespace notify
+} // namespace cellframe_node
 
 #endif
