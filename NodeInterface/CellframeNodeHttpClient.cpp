@@ -6,11 +6,12 @@
 #include <QTimer>
 #include <QMutex>
 #include <QList>
+#include <QPointer>
 
 // Static variables for global shutdown management
 bool CellframeNodeHttpClient::s_shuttingDown = false;
 QMutex CellframeNodeHttpClient::s_operationsMutex;
-QList<QEventLoop*> CellframeNodeHttpClient::s_activeEventLoops;
+QList<QEventLoop *> CellframeNodeHttpClient::s_activeEventLoops;
 std::function<bool()> CellframeNodeHttpClient::s_externalShutdownChecker = nullptr;
 
 CellframeNodeHttpClient::CellframeNodeHttpClient(QObject *parent)
@@ -27,17 +28,19 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
 {
     // Check if shutting down before starting any HTTP operations
     bool externalShutdown = (s_externalShutdownChecker && s_externalShutdownChecker());
-    if (s_shuttingDown || externalShutdown) {
+    if (s_shuttingDown || externalShutdown)
+    {
         qWarning() << "CellframeNodeHttpClient: Aborting HTTP request - application is shutting down";
         return std::string(); // Return empty string immediately
     }
 
     // Check if Unix socket is requested - not supported by HttpClient
-    if (isUnixSocket) {
+    if (isUnixSocket)
+    {
         qWarning() << "CellframeNodeHttpClient: Unix sockets are not supported by HttpClient. URI:" << QString::fromStdString(uri);
         return std::string(); // Return empty string for Unix socket requests
     }
-    
+
     QString host;
     quint16 port = 80;
     QString path = "/";
@@ -108,13 +111,16 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     m_tempRequestError = false;
 
     // Send POST request
-    client.Post(path, requestData, "application/json", 
-        [this](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status) {
-            onHttpResponse(data, dataSize, headers, status);
-        },
-        [this](int errorCode, const QString &errorMsg) {
-            onHttpError(errorCode, errorMsg);
-        });
+    QPointer<CellframeNodeHttpClient> self(this);
+    client.Post(path, requestData, "application/json", [self](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
+                {
+            if (!self.isNull() && self->m_tempEventLoop) {
+                self->onHttpResponse(data, dataSize, headers, status);
+            } }, [self](int errorCode, const QString &errorMsg)
+                {
+            if (!self.isNull() && self->m_tempEventLoop) {
+                self->onHttpError(errorCode, errorMsg);
+            } });
 
     // Add timeout to prevent hanging if SDK fails to call callbacks
     QTimer timeoutTimer;
@@ -131,11 +137,11 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
 
     // Wait for request to complete
     eventLoop.exec();
-    
+
     // Stop timers
     timeoutTimer.stop();
     shutdownChecker.stop();
-    
+
     // Unregister event loop
     unregisterActiveEventLoop(&eventLoop);
 
@@ -173,13 +179,15 @@ std::string CellframeNodeHttpClient::postJson(const std::string &uri, const QJso
 void CellframeNodeHttpClient::forceAbortAllOperations()
 {
     QMutexLocker locker(&s_operationsMutex);
-    
+
     // Set global shutdown flag
     s_shuttingDown = true;
-    
+
     // Force quit all active event loops
-    for (QEventLoop* eventLoop : s_activeEventLoops) {
-        if (eventLoop) {
+    for (QEventLoop *eventLoop : s_activeEventLoops)
+    {
+        if (eventLoop)
+        {
             QTimer::singleShot(0, eventLoop, &QEventLoop::quit);
         }
     }
@@ -191,18 +199,20 @@ bool CellframeNodeHttpClient::isShuttingDown()
     return s_shuttingDown;
 }
 
-void CellframeNodeHttpClient::registerActiveEventLoop(QEventLoop* eventLoop)
+void CellframeNodeHttpClient::registerActiveEventLoop(QEventLoop *eventLoop)
 {
     QMutexLocker locker(&s_operationsMutex);
-    if (eventLoop && !s_activeEventLoops.contains(eventLoop)) {
+    if (eventLoop && !s_activeEventLoops.contains(eventLoop))
+    {
         s_activeEventLoops.append(eventLoop);
     }
 }
 
-void CellframeNodeHttpClient::unregisterActiveEventLoop(QEventLoop* eventLoop)
+void CellframeNodeHttpClient::unregisterActiveEventLoop(QEventLoop *eventLoop)
 {
     QMutexLocker locker(&s_operationsMutex);
-    if (eventLoop) {
+    if (eventLoop)
+    {
         s_activeEventLoops.removeAll(eventLoop);
     }
 }
@@ -217,13 +227,17 @@ void CellframeNodeHttpClient::onHttpResponse(const void *data, size_t dataSize, 
 {
     Q_UNUSED(headers)
     m_tempResponseStatus = status;
-    if (data && dataSize > 0) {
-        m_tempResponseData = QByteArray(static_cast<const char*>(data), dataSize);
-    } else {
+    if (data && dataSize > 0)
+    {
+        m_tempResponseData = QByteArray(static_cast<const char *>(data), dataSize);
+    }
+    else
+    {
         qWarning() << "CellframeNodeHttpClient: Empty response data, status:" << status;
     }
     m_tempRequestCompleted = true;
-    if (m_tempEventLoop) {
+    if (m_tempEventLoop)
+    {
         m_tempEventLoop->quit();
     }
 }
@@ -235,7 +249,8 @@ void CellframeNodeHttpClient::onHttpError(int errorCode, const QString &errorMsg
     m_tempErrorMsg = errorMsg;
     m_tempRequestError = true;
     m_tempRequestCompleted = true;
-    if (m_tempEventLoop) {
+    if (m_tempEventLoop)
+    {
         // Use QTimer::singleShot to ensure quit() is called in main thread
         QTimer::singleShot(0, m_tempEventLoop, &QEventLoop::quit);
     }
@@ -243,11 +258,13 @@ void CellframeNodeHttpClient::onHttpError(int errorCode, const QString &errorMsg
 
 void CellframeNodeHttpClient::onTimeout()
 {
-    if (!m_tempRequestCompleted) {
+    if (!m_tempRequestCompleted)
+    {
         qWarning() << "CellframeNodeHttpClient: Request timeout after 90 seconds";
         m_tempRequestError = true;
         m_tempRequestCompleted = true;
-        if (m_tempEventLoop) {
+        if (m_tempEventLoop)
+        {
             m_tempEventLoop->quit();
         }
     }
@@ -256,11 +273,13 @@ void CellframeNodeHttpClient::onTimeout()
 void CellframeNodeHttpClient::onShutdownCheck()
 {
     bool externalShutdown = (s_externalShutdownChecker && s_externalShutdownChecker());
-    if ((s_shuttingDown || externalShutdown) && !m_tempRequestCompleted) {
+    if ((s_shuttingDown || externalShutdown) && !m_tempRequestCompleted)
+    {
         qWarning() << "CellframeNodeHttpClient: Aborting request due to application shutdown";
         m_tempRequestError = true;
         m_tempRequestCompleted = true;
-        if (m_tempEventLoop) {
+        if (m_tempEventLoop)
+        {
             m_tempEventLoop->quit();
         }
     }
