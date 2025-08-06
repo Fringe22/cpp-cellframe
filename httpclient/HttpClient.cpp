@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QTimer>
 #include <QDateTime>
+
+#include <QRegularExpression>
 #include <memory>
 #include <time.h>
 
@@ -15,8 +17,29 @@ HttpClient::HttpClient(QObject *parent)
 }
 
 HttpClient::HttpClient(const QString &host, quint16 port, QObject *parent)
-    : QObject(parent), m_host(host), m_port(port), m_autoRedirect(true)
+    : QObject(parent), m_autoRedirect(true)
 {
+    // Validate and set host
+    if (isValidHost(host))
+    {
+        m_host = host;
+    }
+    else
+    {
+        qWarning() << "HttpClient: Invalid host provided:" << host;
+        m_host = "";
+    }
+
+    // Validate and set port
+    if (port > 0 && port <= 65535)
+    {
+        m_port = port;
+    }
+    else
+    {
+        qWarning() << "HttpClient: Invalid port provided:" << port;
+        m_port = 0;
+    }
 }
 
 HttpClient::~HttpClient()
@@ -60,18 +83,21 @@ void HttpClient::downloadFile(const QString &path,
     // Create directory if it doesn't exist
     QFileInfo fileInfo(filePath);
     QDir dir = fileInfo.absoluteDir();
-    if (!dir.exists()) {
+    if (!dir.exists())
+    {
         dir.mkpath(".");
     }
 
     // Create file object
     QFile *file = new QFile(filePath);
-    QIODevice::OpenMode openMode = append ? (QIODevice::WriteOnly | QIODevice::Append) 
+    QIODevice::OpenMode openMode = append ? (QIODevice::WriteOnly | QIODevice::Append)
                                           : QIODevice::WriteOnly;
-    
-    if (!file->open(openMode)) {
+
+    if (!file->open(openMode))
+    {
         QString errorMsg = QString("Failed to open file for writing: %1").arg(file->errorString());
-        if (errorCallback) {
+        if (errorCallback)
+        {
             errorCallback(-1, errorMsg);
         }
         delete file;
@@ -84,10 +110,9 @@ void HttpClient::downloadFile(const QString &path,
 
     QString headersStr = headersToString(headers);
     sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
-        // Response callback
-        [filePtr, progressCallback, totalDownloaded](const void *response, size_t responseSize, 
-                                                     const QMap<QString, QString> &/*headers*/, 
-                                                     int statusCode) {
+                          // Response callback
+                          [filePtr, progressCallback, totalDownloaded](const void *response, size_t responseSize, const QMap<QString, QString> & /*headers*/, int statusCode)
+                          {
             if (statusCode == 200 && response && responseSize > 0) {
                 qint64 written = filePtr->write(static_cast<const char*>(response), responseSize);
                 if (written == static_cast<qint64>(responseSize)) {
@@ -98,10 +123,10 @@ void HttpClient::downloadFile(const QString &path,
                         progressCallback(*totalDownloaded, *totalDownloaded);
                     }
                 }
-            }
-        },
-        // Progress callback
-        [filePtr, progressCallback, totalDownloaded](const void *data, size_t chunkSize, size_t totalSize) {
+            } },
+                          // Progress callback
+                          [filePtr, progressCallback, totalDownloaded](const void *data, size_t chunkSize, size_t totalSize)
+                          {
             // Write chunk to file
             if (data && chunkSize > 0) {
                 qint64 written = filePtr->write(static_cast<const char*>(data), chunkSize);
@@ -114,15 +139,14 @@ void HttpClient::downloadFile(const QString &path,
             // Call user callback
             if (progressCallback) {
                 progressCallback(*totalDownloaded, totalSize);
-            }
-        },
-        // Error callback
-        [filePtr, errorCallback](int errCode, const QString &errorMsg) {
+            } },
+                          // Error callback
+                          [filePtr, errorCallback](int errCode, const QString &errorMsg)
+                          {
             filePtr->close();
             if (errorCallback) {
                 errorCallback(errCode, errorMsg);
-            }
-        });
+            } });
 }
 
 void HttpClient::Post(const QString &path,
@@ -216,12 +240,12 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
         port = m_port;
     }
 
-    if (host.isEmpty() || port == 0)
+    if (host.isEmpty() || port == 0 || !isValidHost(host) || port > 65535)
     {
-        qWarning() << "HttpClient: Host or port not set";
+        qWarning() << "HttpClient: Invalid host or port configuration";
         if (errorCallback)
         {
-            errorCallback(-1, "Host or port not set");
+            errorCallback(-1, "Invalid host or port configuration");
         }
         return;
     }
@@ -245,42 +269,42 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
     {
         // Use async API with progress callback (enables streaming)
         dap_client_http_request_async(
-            nullptr,                                                              // Worker thread (null = auto select)
-            qPrintable(host),                                                     // Host
-            port,                                                                 // Port
-            qPrintable(method),                                                   // HTTP method
-            qPrintable(contentType),                                              // Content type
-            qPrintable(path),                                                     // Path
-            data,                                                                 // Data (can be nullptr)
-            dataSize,                                                             // Data size
-            nullptr,                                                              // Cookie (not used)
-            HttpClient::staticResponseCallbackFull,                               // Full response callback
-            HttpClient::staticErrorCallback,                                      // Error callback
-            nullptr,                                                              // Started callback (we emit signal instead)
-            HttpClient::staticProgressCallback,                                   // Progress callback
-            context,                                                              // Callback context
+            nullptr,                                                               // Worker thread (null = auto select)
+            qPrintable(host),                                                      // Host
+            port,                                                                  // Port
+            qPrintable(method),                                                    // HTTP method
+            qPrintable(contentType),                                               // Content type
+            qPrintable(path),                                                      // Path
+            data,                                                                  // Data (can be nullptr)
+            dataSize,                                                              // Data size
+            nullptr,                                                               // Cookie (not used)
+            HttpClient::staticResponseCallbackFull,                                // Full response callback
+            HttpClient::staticErrorCallback,                                       // Error callback
+            nullptr,                                                               // Started callback (we emit signal instead)
+            HttpClient::staticProgressCallback,                                    // Progress callback
+            context,                                                               // Callback context
             headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)), // Headers
-            autoRedirect                                                          // Follow redirects automatically
+            autoRedirect                                                           // Follow redirects automatically
         );
     }
     else
     {
         // Use simple API for basic requests (no streaming)
         dap_client_http_request_simple_async(
-            nullptr,                                                              // Worker thread (null = auto select)
-            qPrintable(host),                                                     // Host
-            port,                                                                 // Port
-            qPrintable(method),                                                   // HTTP method
-            qPrintable(contentType),                                              // Content type
-            qPrintable(path),                                                     // Path
-            data,                                                                 // Data (can be nullptr)
-            dataSize,                                                             // Data size
-            nullptr,                                                              // Cookie (not used)
-            HttpClient::staticResponseCallbackFull,                               // Response callback
-            HttpClient::staticErrorCallback,                                      // Error callback
-            context,                                                              // Callback context
+            nullptr,                                                               // Worker thread (null = auto select)
+            qPrintable(host),                                                      // Host
+            port,                                                                  // Port
+            qPrintable(method),                                                    // HTTP method
+            qPrintable(contentType),                                               // Content type
+            qPrintable(path),                                                      // Path
+            data,                                                                  // Data (can be nullptr)
+            dataSize,                                                              // Data size
+            nullptr,                                                               // Cookie (not used)
+            HttpClient::staticResponseCallbackFull,                                // Response callback
+            HttpClient::staticErrorCallback,                                       // Error callback
+            context,                                                               // Callback context
             headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)), // Headers
-            autoRedirect                                                          // Follow redirects automatically
+            autoRedirect                                                           // Follow redirects automatically
         );
     }
 }
@@ -336,7 +360,7 @@ void HttpClient::staticProgressCallback(void *data, size_t chunkSize, size_t tot
     {
         context->progressCallback(data, chunkSize, totalSize);
     }
-    
+
     // DO NOT delete context here - it will be deleted in response or error callback
 }
 
@@ -390,7 +414,7 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
 
         // Call user callback function directly
         context->errorCallback(errCode, errorMsg);
-        
+
         // Clean up context after error
         delete context;
     }
@@ -399,4 +423,47 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
         // Clean up context if no callback
         delete context;
     }
+}
+
+bool HttpClient::isValidHost(const QString &host) const
+{
+    if (host.isEmpty())
+    {
+        return false;
+    }
+
+    // Check for HTTP header injection characters
+    if (host.contains(QRegularExpression("[\\r\\n\\x00-\\x1F\\x7F]")))
+    {
+        return false;
+    }
+
+    // Check for basic invalid characters
+    if (host.contains(QRegularExpression("[<>\"'\\s]")))
+    {
+        return false;
+    }
+
+    // Basic IP address pattern check (IPv4 only for simplicity)
+    QRegularExpression ipRegex("^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$");
+    if (ipRegex.match(host).hasMatch())
+    {
+        return true; // Valid IPv4 address
+    }
+
+    // Validate as domain name (basic RFC check)
+    QRegularExpression domainRegex("^[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?)*$");
+    if (!domainRegex.match(host).hasMatch())
+    {
+        return false;
+    }
+
+    // Check for invalid domain patterns
+    if (host.contains("..") || host.startsWith(".") || host.endsWith(".") ||
+        host.startsWith("-") || host.endsWith("-"))
+    {
+        return false;
+    }
+
+    return true;
 }
