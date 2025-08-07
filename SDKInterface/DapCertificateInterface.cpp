@@ -180,6 +180,34 @@ DapCertificateInterface::getPublicKeyFromPath(const std::string& certPathOrName,
     return keyResult;
 }
 
+DapCertificateInterface::AccessKeyType 
+DapCertificateInterface::getAccessKeyType(const std::string& certFilePath)
+{
+    dap_cert_t* certFile = dap_cert_file_load(certFilePath.c_str());
+    if (certFile == nullptr) {
+        // Log error - certificate file could not be opened
+        return AccessKeyType::Error;
+    }
+    
+    int privateKeySize = certFile->enc_key->priv_key_data_size;
+    int publicKeySize = certFile->enc_key->pub_key_data_size;
+    
+    AccessKeyType result;
+    if (privateKeySize == 0 && publicKeySize > 0) {
+        result = AccessKeyType::Public;
+    }
+    else if (privateKeySize > 0 && publicKeySize > 0) {
+        result = AccessKeyType::PublicAndPrivate;
+    }
+    else {
+        // Invalid certificate - wrong key sizes
+        result = AccessKeyType::Error;
+    }
+    
+    dap_cert_delete(certFile);
+    return result;
+}
+
 bool DapCertificateInterface::isFilePath(const std::string& input)
 {
     // Check if input looks like a file path

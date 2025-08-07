@@ -16,6 +16,13 @@ extern "C" {
 class DapCertificateInterface
 {
 public:
+    // Certificate access key types
+    enum class AccessKeyType {
+        Public = 0,
+        PublicAndPrivate = 1,
+        Error = -1
+    };
+
     // Supported metadata value types
     using MetadataValue = std::variant<std::string, bool, int, std::time_t, std::vector<uint8_t>>;
     using MetadataMap = std::map<std::string, MetadataValue>;
@@ -50,6 +57,7 @@ public:
     static CertificateResult loadCertificate(const std::string& certPathOrName);
     static std::pair<bool, std::string> getPublicKey(dap_cert_t* cert, const std::string& format = "hex");
     static std::pair<bool, std::string> getPublicKeyFromPath(const std::string& certPathOrName, const std::string& format = "hex");
+    static AccessKeyType getAccessKeyType(const std::string& certFilePath);
     static bool isFilePath(const std::string& input);
     static std::vector<std::string> getSupportedSignatureTypes();
 
