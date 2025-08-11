@@ -32,7 +32,7 @@ public:
      * @param headers Response headers as QMap (can be empty)
      * @param statusCode HTTP status code
      */
-    using ResponseCallback = std::function<void(const void *data, size_t dataSize, 
+    using ResponseCallback = std::function<void(const void *data, size_t dataSize,
                                                 const QMap<QString, QString> &headers, int statusCode)>;
 
     /**
@@ -270,12 +270,14 @@ private:
         ProgressCallback progressCallback;
         ErrorCallback errorCallback;
         HttpClient *client;
-        QFile *file;  // For file downloads
-        size_t totalDownloaded;  // Track total downloaded for file operations
-        
+        QFile *file;            // For file downloads
+        size_t totalDownloaded; // Track total downloaded for file operations
+
         CallbackContext() : client(nullptr), file(nullptr), totalDownloaded(0) {}
-        ~CallbackContext() {
-            if (file) {
+        ~CallbackContext()
+        {
+            if (file)
+            {
                 file->close();
                 delete file;
             }
@@ -288,4 +290,7 @@ private:
 
     // Thread safety
     mutable QMutex m_mutex;
+
+    // Validation helper
+    bool isValidHost(const QString &host) const;
 };

@@ -116,27 +116,32 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
 //Example
 //    DapWalletInterface::createWallet("testWalletMan", "/opt/cellframe-dashboard/data/wallet", "sig_dil", "0x489cd5dbc708c7e541de4d7cd91ce6d0f1613573b7fc5b40d3942ccb9555cf35");
                                                                                                            ///hash - sha256
-    std::string std_string_walletName = walletName.toStdString();
-    std::string std_string_walletPath = walletPath.toStdString();
-    std::string std_string_hash       = hash.toStdString();
-    std::string std_string_signature  = signature.toStdString();
-    std::string std_string_password   = password.toStdString();
+    std::string std_string_walletName      = walletName.toStdString();
+    std::string std_string_walletPath      = walletPath.toStdString();
+    std::string std_string_hash            = hash.toStdString();
+    std::string std_string_password        = password.toStdString();
+    std::string std_string_signature_type  = signature.toStdString();
 
-    const char *s_wallet_name     = std_string_walletName.c_str();
-    const char *s_wallet_path     = std_string_walletPath.c_str();
-    const char *s_wallet_hash     = std_string_hash.c_str();
-    const char *s_wallet_sign     = std_string_signature.c_str();
-    const char *s_wallet_password = NULL;
+    QStringList signList = signature.split(" ", Qt::SkipEmptyParts);
+    if(signList.count() > 1)
+        std_string_signature_type  = signList.first().toStdString();
+
+
+    const char *s_wallet_name      = std_string_walletName.c_str();
+    const char *s_wallet_path      = std_string_walletPath.c_str();
+    const char *s_wallet_hash      = std_string_hash.c_str();
+    const char *s_wallet_sign_type = std_string_signature_type.c_str();
+    const char *s_wallet_password  = NULL;
 
     if(!password.isEmpty())
         s_wallet_password= std_string_password.c_str();
 
-    dap_sign_type_t l_sig_type = dap_sign_type_from_str(s_wallet_sign);
+    dap_sign_type_t l_sig_type = dap_sign_type_from_str(s_wallet_sign_type);
     dap_chain_wallet_t *l_wallet = NULL;
 
     if ( l_sig_type.type == SIG_TYPE_NULL )
     {
-        qWarning()<< "Invalid signature type '%s'" << s_wallet_sign <<" , you can use the following: " << dap_sign_get_str_recommended_types();
+        qWarning()<< "Invalid signature type '%s'" << s_wallet_sign_type <<" , you can use the following: " << dap_sign_get_str_recommended_types();
         return qMakePair(false, QString("Invalid signature type"));
     }
 
@@ -146,65 +151,112 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
         return qMakePair(false, QString("Tesla, picnic, bliss algorithms is not supported"));
     }
 
-
-    uint8_t *l_seed = NULL;
-    size_t l_seed_size = 0;
-    char l_seed_hash_str[DAP_CHAIN_HASH_FAST_STR_SIZE];
-    size_t l_restore_str_size = 0;
-
-    char *l_hash_str = (char*)s_wallet_hash;
-    dap_strncpy(l_seed_hash_str, l_hash_str, DAP_CHAIN_HASH_FAST_STR_SIZE);
-    l_restore_str_size = dap_strlen(l_seed_hash_str);
-
-    if (l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
-    {
-        l_seed_size = (l_restore_str_size - 2) / 2;
-        l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
-        if(!l_seed)
-        {
-            qWarning()<<"Memory allocation error.";
-            return qMakePair(false, QString("Memory allocation error."));
-        }
-        dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
-    }
-    else
-    {
-        qWarning()<<"Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
-        return qMakePair(false, QString("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
-    }
-
-
+    // Check if this is a multi-signature request
     if (l_sig_type.type == SIG_TYPE_MULTI_CHAINED)
     {
-        // if (argc < 7) {
-        //     log_it(L_ERROR, "For a signature with type sig_multi_chained, two more signature type parameters must be set.");
-        //     exit(-2006);
-        // }
-        // dap_sign_type_t l_types[MAX_ENC_KEYS_IN_MULTYSIGN] = {0};
-        // size_t l_count_signs  = 0;
-        // for (int i = 6; i < argc; i++) {
-        //     l_types[l_count_signs] = dap_sign_type_from_str(argv[i]);
-        //     if (l_types[l_count_signs].type == SIG_TYPE_NULL) {
-        //         log_it( L_ERROR, "Invalid signature type '%s', you can use the following:\n%s",
-        //                 argv[i], dap_sign_get_str_recommended_types());
-        //         exit(-2007);
-        //     }
-        //     if (dap_sign_type_is_depricated(l_types[l_count_signs]))
-        //     {
-        //         log_it( L_ERROR, "Tesla, picnic, bliss algorithms is not supported, please, use another variant:\n%s",
-        //                 dap_sign_get_str_recommended_types());
-        //         exit( -2008 );
-        //     }
-        //     l_count_signs++;
-        // }
-        // l_wallet = dap_chain_wallet_create_with_seed_multi(l_wallet_name, s_system_wallet_dir,
-        //                                                        l_types, l_count_signs,
-        //                                                        NULL, 0, NULL);
-        qWarning()<<"Multisigned wallet not supported yet.";
-        return qMakePair(false, QString("Multisigned wallet not supported yet."));
+        if (signList.size() < 2)
+        {
+            qWarning() << "For multi-signature wallet, at least 2 signature types must be specified";
+            return qMakePair(false, QString("For multi-signature wallet, at least 2 signature types must be specified"));
+        }
+
+        // Validate each signature type
+        dap_sign_type_t l_types[signList.size()];
+        size_t l_count_signs = 0;
+        
+        for (const QString& sigStr : signList)
+        {
+            std::string std_sig_str = sigStr.trimmed().toStdString();
+            const char* sig_c_str = std_sig_str.c_str();
+            
+            l_types[l_count_signs] = dap_sign_type_from_str(sig_c_str);
+            if (l_types[l_count_signs].type == SIG_TYPE_NULL)
+            {
+                qWarning() << "Invalid signature type '" << sig_c_str << "', you can use the following:" << dap_sign_get_str_recommended_types();
+                return qMakePair(false, QString("Invalid signature type: %1").arg(sigStr));
+            }
+            
+            if (dap_sign_type_is_depricated(l_types[l_count_signs]))
+            {
+                qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
+                return qMakePair(false, QString("Deprecated algorithm not supported: %1").arg(sigStr));
+            }
+            
+            l_count_signs++;
+        }
+
+        // Process seed if provided
+        uint8_t *l_seed = NULL;
+        size_t l_seed_size = 0;
+        
+        if (!hash.isEmpty())
+        {
+            char l_seed_hash_str[DAP_CHAIN_HASH_FAST_STR_SIZE];
+            size_t l_restore_str_size = 0;
+
+            char *l_hash_str = (char*)s_wallet_hash;
+            dap_strncpy(l_seed_hash_str, l_hash_str, DAP_CHAIN_HASH_FAST_STR_SIZE);
+            l_restore_str_size = dap_strlen(l_seed_hash_str);
+
+            if (l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
+            {
+                l_seed_size = (l_restore_str_size - 2) / 2;
+                l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
+                if(!l_seed)
+                {
+                    qWarning()<<"Memory allocation error.";
+                    return qMakePair(false, QString("Memory allocation error."));
+                }
+                dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
+            }
+            else
+            {
+                qWarning()<<"Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
+                return qMakePair(false, QString("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
+            }
+        }
+        // If hash is empty, l_seed remains NULL and l_seed_size remains 0
+        // This is correct for SDK - it will generate random keys
+
+        // Create multi-signature wallet
+        l_wallet = dap_chain_wallet_create_with_seed_multi(s_wallet_name, s_wallet_path,
+                                                          l_types, l_count_signs,
+                                                          l_seed, l_seed_size, s_wallet_password);
+        
+        if (l_seed)
+        {
+            DAP_DELETE(l_seed);
+        }
     }
     else
     {
+        // Original single signature logic
+        uint8_t *l_seed = NULL;
+        size_t l_seed_size = 0;
+        char l_seed_hash_str[DAP_CHAIN_HASH_FAST_STR_SIZE];
+        size_t l_restore_str_size = 0;
+
+        char *l_hash_str = (char*)s_wallet_hash;
+        dap_strncpy(l_seed_hash_str, l_hash_str, DAP_CHAIN_HASH_FAST_STR_SIZE);
+        l_restore_str_size = dap_strlen(l_seed_hash_str);
+
+        if (l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
+        {
+            l_seed_size = (l_restore_str_size - 2) / 2;
+            l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
+            if(!l_seed)
+            {
+                qWarning()<<"Memory allocation error.";
+                return qMakePair(false, QString("Memory allocation error."));
+            }
+            dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
+        }
+        else
+        {
+            qWarning()<<"Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
+            return qMakePair(false, QString("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
+        }
+
         if (!l_seed)
             l_wallet = dap_chain_wallet_create(s_wallet_name, s_wallet_path, l_sig_type, s_wallet_password);
         else
