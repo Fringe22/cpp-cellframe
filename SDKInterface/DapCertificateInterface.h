@@ -62,6 +62,9 @@ public:
     static std::vector<std::string> getSupportedSignatureTypes();
 
 private:
+    // New private method: load certificate without adding to SDK registry
+    static CertificateResult loadCertificateFromFileWithoutRegistry(const std::string& filePath);
+    
     static void addMetadataByType(dap_cert_t* cert, const std::string& key, const MetadataValue& value);
     static bool isValidCertificateName(const std::string& certName);
     static bool isValidDirectoryPath(const std::string& directoryPath);

@@ -15,7 +15,6 @@ extern "C" {
 
 namespace fs = std::filesystem;
 
-// Static method implementations
 
 DapCertificateInterface::CertificateResult 
 DapCertificateInterface::createCertificate(const std::string& certName, dap_enc_key_type_t keyType)
@@ -30,7 +29,6 @@ DapCertificateInterface::createCertificate(const std::string& certName, dap_enc_
         return CertificateResult(false, "Invalid key type");
     }
     
-    // Create certificate in memory using SDK function
     dap_cert_t* cert = dap_cert_generate_mem(certName.c_str(), keyType);
     if(!cert)
     {
@@ -50,7 +48,7 @@ DapCertificateInterface::addMetadata(dap_cert_t* cert, const MetadataMap& metada
     
     if(metadata.empty())
     {
-        return OperationResult(true, ""); // No metadata to add is not an error
+        return OperationResult(true, ""); 
     }
     
     try 
@@ -90,30 +88,61 @@ DapCertificateInterface::saveCertificate(dap_cert_t* cert, const std::string& di
     return OperationResult(true, "");
 }
 
-
-
+// NEW METHOD: Load certificate without adding to SDK registry
 DapCertificateInterface::CertificateResult 
-DapCertificateInterface::loadCertificateFromFile(const std::string& filePath)
+DapCertificateInterface::loadCertificateFromFileWithoutRegistry(const std::string& filePath)
 {
     if(filePath.empty())
     {
         return CertificateResult(false, "File path is empty");
     }
     
-    // Check if file exists
     if(!fs::exists(filePath))
     {
         return CertificateResult(false, "Certificate file does not exist");
     }
     
-    // Load certificate from file using SDK function
-    dap_cert_t* cert = dap_cert_file_load(filePath.c_str());
+    // Load file data manually to avoid dap_cert_add call that happens in dap_cert_file_load
+    // This prevents crashes caused by improper SDK database usage
+    std::ifstream file(filePath, std::ios::binary | std::ios::ate);
+    if(!file.is_open())
+    {
+        return CertificateResult(false, "Failed to open certificate file");
+    }
+    
+    // Get file size
+    std::streamsize fileSize = file.tellg();
+    file.seekg(0, std::ios::beg);
+    
+    if(fileSize <= 0)
+    {
+        return CertificateResult(false, "Certificate file is empty or invalid");
+    }
+    
+    // Read file data into memory buffer
+    std::vector<uint8_t> fileData(fileSize);
+    if(!file.read(reinterpret_cast<char*>(fileData.data()), fileSize))
+    {
+        return CertificateResult(false, "Failed to read certificate file data");
+    }
+    
+    file.close();
+    
+    // Use dap_cert_mem_load directly - this is the safe alternative that avoids dap_cert_add
+    // dap_cert_mem_load only parses the certificate data without adding it to global SDK registry
+    dap_cert_t* cert = dap_cert_mem_load(fileData.data(), fileSize);
     if(!cert)
     {
-        return CertificateResult(false, "Failed to load certificate from file");
+        return CertificateResult(false, "Failed to parse certificate data from file");
     }
     
     return CertificateResult(true, "", cert);
+}
+
+DapCertificateInterface::CertificateResult 
+DapCertificateInterface::loadCertificateFromFile(const std::string& filePath)
+{
+    return loadCertificateFromFileWithoutRegistry(filePath);
 }
 
 DapCertificateInterface::CertificateResult 
@@ -126,8 +155,7 @@ DapCertificateInterface::loadCertificate(const std::string& certPathOrName)
     
     if(isFilePath(certPathOrName))
     {
-        // Load certificate from file
-        return loadCertificateFromFile(certPathOrName);
+        return loadCertificateFromFileWithoutRegistry(certPathOrName);
     }
     else
     {
@@ -143,7 +171,6 @@ DapCertificateInterface::getPublicKey(dap_cert_t* cert, const std::string& forma
         return {false, ""};
     }
     
-    // Get public key string using SDK function
     char* pkeyStr = dap_cert_get_pkey_str(cert, format.c_str());
     if(!pkeyStr)
     {
@@ -152,7 +179,6 @@ DapCertificateInterface::getPublicKey(dap_cert_t* cert, const std::string& forma
     
     std::string result(pkeyStr);
     
-    // Free memory allocated by SDK
     DAP_DELETE(pkeyStr);
     
     return {true, result};
@@ -161,17 +187,14 @@ DapCertificateInterface::getPublicKey(dap_cert_t* cert, const std::string& forma
 std::pair<bool, std::string> 
 DapCertificateInterface::getPublicKeyFromPath(const std::string& certPathOrName, const std::string& format)
 {
-    // Load certificate from file
-    auto certResult = loadCertificate(certPathOrName);
+    auto certResult = loadCertificateFromFileWithoutRegistry(certPathOrName);
     if(!certResult.success)
     {
         return {false, ""};
     }
     
-    // Get public key from certificate
     auto keyResult = getPublicKey(certResult.certificate, format);
     
-    // Clean up certificate since it was loaded from file
     if(certResult.certificate)
     {
         dap_cert_delete(certResult.certificate);
@@ -183,34 +206,36 @@ DapCertificateInterface::getPublicKeyFromPath(const std::string& certPathOrName,
 DapCertificateInterface::AccessKeyType 
 DapCertificateInterface::getAccessKeyType(const std::string& certFilePath)
 {
-    dap_cert_t* certFile = dap_cert_file_load(certFilePath.c_str());
-    if (certFile == nullptr) {
-        // Log error - certificate file could not be opened
+    auto certResult = loadCertificateFromFileWithoutRegistry(certFilePath);
+    if(!certResult.success || !certResult.certificate)
+    {
         return AccessKeyType::Error;
     }
     
-    int privateKeySize = certFile->enc_key->priv_key_data_size;
-    int publicKeySize = certFile->enc_key->pub_key_data_size;
+    int privateKeySize = certResult.certificate->enc_key->priv_key_data_size;
+    int publicKeySize = certResult.certificate->enc_key->pub_key_data_size;
     
     AccessKeyType result;
-    if (privateKeySize == 0 && publicKeySize > 0) {
+    if (privateKeySize == 0 && publicKeySize > 0)
+    {
         result = AccessKeyType::Public;
     }
-    else if (privateKeySize > 0 && publicKeySize > 0) {
+    else if (privateKeySize > 0 && publicKeySize > 0)
+    {
         result = AccessKeyType::PublicAndPrivate;
     }
-    else {
+    else
+    {
         // Invalid certificate - wrong key sizes
         result = AccessKeyType::Error;
     }
     
-    dap_cert_delete(certFile);
+    dap_cert_delete(certResult.certificate);
     return result;
 }
 
 bool DapCertificateInterface::isFilePath(const std::string& input)
 {
-    // Check if input looks like a file path
     return input.find('/') != std::string::npos ||
            input.find('\\') != std::string::npos ||
            input.find(".dcert") != std::string::npos ||
@@ -235,7 +260,6 @@ void DapCertificateInterface::addMetadataByType(dap_cert_t* cert, const std::str
     
     const char* keyCStr = key.c_str();
     
-    // Use std::visit to handle variant types
     std::visit([cert, keyCStr](const auto& val) 
     {
         using T = std::decay_t<decltype(val)>;
@@ -272,13 +296,11 @@ bool DapCertificateInterface::isValidCertificateName(const std::string& certName
         return false;
     }
     
-    // Check for invalid characters (similar to Qt implementation)
     if(certName.find("..") != std::string::npos)
     {
         return false;
     }
     
-    // Check for other invalid characters
     const std::string invalidChars = "/\\:*?\"<>|";
     for (char c : invalidChars)
     {
@@ -302,14 +324,12 @@ bool DapCertificateInterface::isValidDirectoryPath(const std::string& directoryP
     {
         fs::path path(directoryPath);
         
-        // Check if directory exists or can be created
         if(fs::exists(path))
         {
             return fs::is_directory(path);
         }
         else
         {
-            // Try to create directory if it doesn't exist
             std::error_code ec;
             fs::create_directories(path, ec);
             return !ec;
