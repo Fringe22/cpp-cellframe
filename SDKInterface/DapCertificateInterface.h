@@ -60,6 +60,8 @@ public:
     static AccessKeyType getAccessKeyType(const std::string& certFilePath);
     static bool isFilePath(const std::string& input);
     static std::vector<std::string> getSupportedSignatureTypes();
+    
+    static CertificateResult createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName);
 
 private:
     // New private method: load certificate without adding to SDK registry

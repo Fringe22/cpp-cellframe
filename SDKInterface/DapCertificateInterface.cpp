@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <cstring>
 
 // Include SDK headers
 extern "C" {
@@ -11,6 +12,8 @@ extern "C" {
 #include "dap_cert_file.h"
 #include "dap_enc_key.h"
 #include "dap_common.h"
+#include "dap_binary_tree.h"
+#include "dap_list.h"
 }
 
 namespace fs = std::filesystem;
@@ -126,7 +129,8 @@ DapCertificateInterface::loadCertificateFromFileWithoutRegistry(const std::strin
         return CertificateResult(false, "Failed to read certificate file data");
     }
     
-    file.close();
+    // Note: file.close() not needed - destructor will handle it automatically
+    // Explicit close() can cause double-close issues
     
     // Use dap_cert_mem_load directly - this is the safe alternative that avoids dap_cert_add
     // dap_cert_mem_load only parses the certificate data without adding it to global SDK registry
@@ -339,4 +343,88 @@ bool DapCertificateInterface::isValidDirectoryPath(const std::string& directoryP
     {
         return false;
     }
+}
+
+DapCertificateInterface::CertificateResult 
+DapCertificateInterface::createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName)
+{
+    if(!sourceCert)
+    {
+        return CertificateResult(false, "Source certificate is null");
+    }
+    
+    if(!sourceCert->enc_key)
+    {
+        return CertificateResult(false, "Source certificate has no encryption key");
+    }
+    
+    if(!sourceCert->enc_key->pub_key_data || sourceCert->enc_key->pub_key_data_size == 0)
+    {
+        return CertificateResult(false, "Source certificate has no public key data");
+    }
+    
+    if(!isValidCertificateName(newCertName))
+    {
+        return CertificateResult(false, "Invalid new certificate name");
+    }
+    
+    // Create new empty certificate (following SDK pattern from dap_chain_node_cli_cmd.c)
+    dap_cert_t* newCert = dap_cert_new(newCertName.c_str());
+    if(!newCert)
+    {
+        return CertificateResult(false, "Failed to create new certificate");
+    }
+    
+    // Create new encryption key with same type as source
+    newCert->enc_key = dap_enc_key_new(sourceCert->enc_key->type);
+    if(!newCert->enc_key)
+    {
+        dap_cert_delete(newCert);
+        return CertificateResult(false, "Failed to create new encryption key");
+    }
+    
+    // Set public key data size first
+    newCert->enc_key->pub_key_data_size = sourceCert->enc_key->pub_key_data_size;
+    
+    // Allocate memory for public key data
+    newCert->enc_key->pub_key_data = DAP_NEW_Z_SIZE(uint8_t, newCert->enc_key->pub_key_data_size);
+    if(!newCert->enc_key->pub_key_data)
+    {
+        // Clean up properly on allocation failure
+        newCert->enc_key->pub_key_data_size = 0;
+        dap_cert_delete(newCert);
+        return CertificateResult(false, "Failed to allocate memory for public key data");
+    }
+    
+    std::memcpy(newCert->enc_key->pub_key_data, sourceCert->enc_key->pub_key_data, sourceCert->enc_key->pub_key_data_size);
+    
+    // Ensure private key data is explicitly NULL and size is 0
+    newCert->enc_key->priv_key_data = NULL;
+    newCert->enc_key->priv_key_data_size = 0;
+    
+    // Copy metadata if present (following pattern from SDK dap_cert.c and DumpCertificateCommand)
+    if(sourceCert->metadata)
+    {
+        dap_list_t *metaList = dap_binary_tree_inorder_list(sourceCert->metadata);
+        if(metaList)
+        {
+            dap_list_t *metaListItem = dap_list_first(metaList);
+            int metadataCount = 0;
+            
+            while(metaListItem)
+            {
+                dap_cert_metadata_t *metaItem = (dap_cert_metadata_t *)metaListItem->data;
+                if(metaItem && metaItem->key)
+                {
+                    dap_cert_add_meta(newCert, metaItem->key, metaItem->type, metaItem->value, metaItem->length);
+                    metadataCount++;
+                }
+                metaListItem = metaListItem->next;
+            }
+            
+            dap_list_free(metaList);
+        }
+    }
+    
+    return CertificateResult(true, "", newCert);
 } 
