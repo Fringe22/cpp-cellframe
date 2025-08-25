@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Include guard
-if(WALLET_INTERFACE_TEST_INCLUDED)
+if(SDK_INTERFACE_TEST_INCLUDED)
     return()
 endif()
-set(WALLET_INTERFACE_TEST_INCLUDED TRUE)
+set(SDK_INTERFACE_TEST_INCLUDED TRUE)
 
 find_package(Qt6 COMPONENTS Core Test Network Core5Compat REQUIRED)
 
@@ -18,8 +18,8 @@ message(STATUS "Module name: ${MODULE_NAME}")
 
 # Find common files (excluding test_*.cpp and test_*.h)
 file(GLOB_RECURSE COMMON_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/*/Dap*.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/*/Dap*.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Dap*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Dap*.h
 )
 
 # Create common test library
@@ -32,9 +32,13 @@ target_link_libraries(${TEST_LIB_NAME}
     Qt6::Test
     Qt6::Network
     Qt6::Core5Compat
-    dap_test_base
-    cellframe-sdk
+    dap_core
+    dap_crypto
+    cellframe-node-interface
     dap-types
+    cellframe-ui-appservice
+    dap_compose
+    z
 )
 
 target_include_directories(${TEST_LIB_NAME}
@@ -51,7 +55,7 @@ set_target_properties(${TEST_LIB_NAME} PROPERTIES
 )
 
 # Create test executables
-file(GLOB TEST_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/*/test_*.h)
+file(GLOB TEST_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.h)
 
 foreach(TEST_HEADER ${TEST_HEADERS})
     get_filename_component(TEST_NAME ${TEST_HEADER} NAME_WE)
@@ -88,7 +92,7 @@ foreach(TEST_HEADER ${TEST_HEADERS})
         add_test(NAME "${CLEAN_TEST_NAME}" COMMAND ${TEST_TARGET_NAME})
 
         set_target_properties(${TEST_TARGET_NAME} PROPERTIES
-            FOLDER "Tests/WalletInterface"
+            FOLDER "Tests/SDKInterface"
             AUTOMOC ON
             CXX_STANDARD 17
             CXX_STANDARD_REQUIRED ON
