@@ -2,6 +2,7 @@
 #include <QEventLoop>
 #include <QTimer>
 #include <QDebug>
+#include <memory>
 #include "test_HttpClient.h"
 
 extern "C" {
@@ -272,7 +273,8 @@ void TestHttpClient::testFileDownload()
     
     HttpClient *client = new HttpClient("httpbin.org", 80);
     
-    QEventLoop localLoop;
+    // Use shared_ptr to protect QEventLoop from premature destruction
+    auto eventLoop = std::make_shared<QEventLoop>();
     bool downloadComplete = false;
     bool downloadSuccess = false;
     size_t lastProgress = 0;
@@ -280,7 +282,7 @@ void TestHttpClient::testFileDownload()
     QTimer completionCheckTimer;
     
     client->downloadFile("/json", filePath, QMap<QString, QString>(),
-        [&lastProgress, &downloadComplete, &downloadSuccess, &finalSize, &localLoop](size_t downloaded, size_t total) {
+        [&lastProgress, &downloadComplete, &downloadSuccess, &finalSize, eventLoop](size_t downloaded, size_t total) {
             if (downloaded != lastProgress) {
                 qDebug() << QString("Download progress: %1/%2 bytes (%3%)")
                             .arg(downloaded)
@@ -295,30 +297,36 @@ void TestHttpClient::testFileDownload()
                 downloadComplete = true;
                 downloadSuccess = true;
                 finalSize = downloaded;
-                localLoop.quit();
+                if (eventLoop) {
+                    eventLoop->quit();
+                }
             }
         },
-        [&downloadComplete, &localLoop](int errorCode, const QString &errorMsg) {
+        [&downloadComplete, eventLoop](int errorCode, const QString &errorMsg) {
             qWarning() << "Download error:" << errorCode << errorMsg;
             downloadComplete = true;
-            localLoop.quit();
+            if (eventLoop) {
+                eventLoop->quit();
+            }
         });
     
     // Backup completion check with timeout (like dap-sdk tests)
     completionCheckTimer.setSingleShot(true);
     completionCheckTimer.setInterval(15000);
-    QObject::connect(&completionCheckTimer, &QTimer::timeout, [&]() {
+    QObject::connect(&completionCheckTimer, &QTimer::timeout, [&, eventLoop]() {
         if (!downloadComplete && lastProgress > 100) { // Got some data
             qDebug() << "✓ Download completed via timeout with" << lastProgress << "bytes";
             downloadComplete = true;
             downloadSuccess = true;
             finalSize = lastProgress;
         }
-        localLoop.quit();
+        if (eventLoop) {
+            eventLoop->quit();
+        }
     });
     completionCheckTimer.start();
     
-    localLoop.exec();
+    eventLoop->exec();
     completionCheckTimer.stop();
     
     delete client;
@@ -362,14 +370,15 @@ void TestHttpClient::testResumeDownload()
     
     HttpClient *client = new HttpClient("httpbin.org", 80);
     
-    QEventLoop localLoop;
+    // Use shared_ptr to protect QEventLoop from premature destruction
+    auto eventLoop = std::make_shared<QEventLoop>();
     bool downloadComplete = false;
     bool downloadSuccess = false;
     size_t finalDownloadSize = 0;
     QTimer completionCheckTimer;
     
     client->downloadFile("/json", filePath, QMap<QString, QString>(),
-        [&downloadComplete, &downloadSuccess, &finalDownloadSize, &localLoop](size_t downloaded, size_t total) {
+        [&downloadComplete, &downloadSuccess, &finalDownloadSize, eventLoop](size_t downloaded, size_t total) {
             qDebug() << QString("Resume download progress: %1/%2 bytes")
                         .arg(downloaded)
                         .arg(total > 0 ? QString::number(total) : "unknown");
@@ -381,30 +390,36 @@ void TestHttpClient::testResumeDownload()
                 qDebug() << "✓ Resume download completed via progress callback";
                 downloadComplete = true;
                 downloadSuccess = true;
-                localLoop.quit();
+                if (eventLoop) {
+                    eventLoop->quit();
+                }
             }
         },
-        [&downloadComplete, &localLoop](int errorCode, const QString &errorMsg) {
+        [&downloadComplete, eventLoop](int errorCode, const QString &errorMsg) {
             qWarning() << "Resume download error:" << errorCode << errorMsg;
             downloadComplete = true;
-            localLoop.quit();
+            if (eventLoop) {
+                eventLoop->quit();
+            }
         },
         true); // append = true for resume
     
     // Backup completion check with timeout (like dap-sdk tests)
     completionCheckTimer.setSingleShot(true);
     completionCheckTimer.setInterval(15000);
-    QObject::connect(&completionCheckTimer, &QTimer::timeout, [&]() {
+    QObject::connect(&completionCheckTimer, &QTimer::timeout, [&, eventLoop]() {
         if (!downloadComplete && finalDownloadSize > initialSize) { // Got additional data
             qDebug() << "✓ Resume download completed via timeout";
             downloadComplete = true;
             downloadSuccess = true;
         }
-        localLoop.quit();
+        if (eventLoop) {
+            eventLoop->quit();
+        }
     });
     completionCheckTimer.start();
     
-    localLoop.exec();
+    eventLoop->exec();
     completionCheckTimer.stop();
     
     delete client;
