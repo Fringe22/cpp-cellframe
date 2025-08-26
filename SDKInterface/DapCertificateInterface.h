@@ -63,6 +63,18 @@ public:
     
     static CertificateResult createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName);
 
+    static dap_enc_key_t* getPrivateKeyFromCertificate(dap_cert_t* cert);
+    
+    // Digital signature operations  
+    static std::pair<bool, std::vector<uint8_t>> createSignature(dap_cert_t* cert, const std::vector<uint8_t>& data);
+    static std::pair<bool, std::vector<uint8_t>> createSignature(const std::string& certPath, const std::vector<uint8_t>& data);
+    static bool verifySignature(dap_cert_t* cert, const std::vector<uint8_t>& data, const std::vector<uint8_t>& signature);
+    static bool verifySignature(const std::string& certPath, const std::vector<uint8_t>& data, const std::vector<uint8_t>& signature);
+    
+    // Key serialization utilities
+    static std::pair<bool, std::vector<uint8_t>> serializePublicKey(dap_cert_t* cert);
+    static std::pair<bool, std::vector<uint8_t>> serializePublicKey(const std::string& certPath);
+    
 private:
     // New private method: load certificate without adding to SDK registry
     static CertificateResult loadCertificateFromFileWithoutRegistry(const std::string& filePath);

@@ -427,4 +427,138 @@ DapCertificateInterface::createPublicCertificateFromCertificate(dap_cert_t* sour
     }
     
     return CertificateResult(true, "", newCert);
-} 
+}
+
+dap_enc_key_t* DapCertificateInterface::getPrivateKeyFromCertificate(dap_cert_t* cert)
+{
+    if(!cert)
+    {
+        return nullptr;
+    }
+    
+    // Use SDK method to get keys from certificate
+    // dap_cert_get_keys_from_certs expects array of certificates
+    dap_cert_t* certs_array[1] = { cert };
+    dap_enc_key_t* keys = dap_cert_get_keys_from_certs(certs_array, 1, 0);
+    
+    if(!keys || !keys->priv_key_data || keys->priv_key_data_size == 0)
+    {
+        if(keys)
+        {
+            dap_enc_key_delete(keys);
+        }
+        return nullptr;
+    }
+    
+    // Return the duplicated key - caller is responsible for freeing it
+    return keys;
+}
+
+// Digital signature operations
+std::pair<bool, std::vector<uint8_t>> DapCertificateInterface::createSignature(dap_cert_t* cert, const std::vector<uint8_t>& data)
+{
+    if(!cert || !cert->enc_key || data.empty())
+    {
+        return {false, {}};
+    }
+    
+    // Create signature using Cellframe SDK
+    dap_sign_t* signature = dap_sign_create(cert->enc_key, data.data(), data.size());
+    if(!signature)
+    {
+        return {false, {}};
+    }
+    
+    // Get signature size and convert to vector
+    uint64_t sigSize = dap_sign_get_size(signature);
+    std::vector<uint8_t> result(reinterpret_cast<uint8_t*>(signature), 
+                               reinterpret_cast<uint8_t*>(signature) + sigSize);
+    
+    DAP_DELETE(signature);
+    return {true, result};
+}
+
+std::pair<bool, std::vector<uint8_t>> DapCertificateInterface::createSignature(const std::string& certPath, const std::vector<uint8_t>& data)
+{
+    auto certResult = loadCertificateFromFileWithoutRegistry(certPath);
+    if(!certResult.success || !certResult.certificate)
+    {
+        return {false, {}};
+    }
+    
+    auto sigResult = createSignature(certResult.certificate, data);
+    
+    dap_cert_delete(certResult.certificate);
+    return sigResult;
+}
+
+bool DapCertificateInterface::verifySignature(dap_cert_t* cert, const std::vector<uint8_t>& data, const std::vector<uint8_t>& signature)
+{
+    if(!cert || data.empty() || signature.empty())
+    {
+        return false;
+    }
+    
+    // Cast signature data to dap_sign_t structure
+    if(signature.size() < sizeof(dap_sign_hdr_t))
+    {
+        return false;
+    }
+    
+    dap_sign_t* sig = reinterpret_cast<dap_sign_t*>(const_cast<uint8_t*>(signature.data()));
+    
+    // Verify signature using Cellframe SDK
+    int result = dap_sign_verify(sig, data.data(), data.size());
+    return (result == 0);
+}
+
+bool DapCertificateInterface::verifySignature(const std::string& certPath, const std::vector<uint8_t>& data, const std::vector<uint8_t>& signature)
+{
+    auto certResult = loadCertificateFromFileWithoutRegistry(certPath);
+    if(!certResult.success || !certResult.certificate)
+    {
+        return false;
+    }
+    
+    bool result = verifySignature(certResult.certificate, data, signature);
+    
+    dap_cert_delete(certResult.certificate);
+    return result;
+}
+
+// Key serialization utilities
+std::pair<bool, std::vector<uint8_t>> DapCertificateInterface::serializePublicKey(dap_cert_t* cert)
+{
+    if(!cert || !cert->enc_key)
+    {
+        return {false, {}};
+    }
+    
+    size_t pubKeySize = 0;
+    uint8_t* pubKeyData = dap_enc_key_serialize_pub_key(cert->enc_key, &pubKeySize);
+    
+    if(!pubKeyData || pubKeySize == 0)
+    {
+        return {false, {}};
+    }
+    
+    std::vector<uint8_t> result(pubKeyData, pubKeyData + pubKeySize);
+    DAP_DELETE(pubKeyData);
+    
+    return {true, result};
+}
+
+std::pair<bool, std::vector<uint8_t>> DapCertificateInterface::serializePublicKey(const std::string& certPath)
+{
+    auto certResult = loadCertificateFromFileWithoutRegistry(certPath);
+    if(!certResult.success || !certResult.certificate)
+    {
+        return {false, {}};
+    }
+    
+    auto keyResult = serializePublicKey(certResult.certificate);
+    
+    dap_cert_delete(certResult.certificate);
+    return keyResult;
+}
+
