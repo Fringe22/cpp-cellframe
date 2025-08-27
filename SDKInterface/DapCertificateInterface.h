@@ -1,0 +1,75 @@
+#ifndef DAPCERTIFICATEINTERFACE_H
+#define DAPCERTIFICATEINTERFACE_H
+
+#include <string>
+#include <map>
+#include <variant>
+#include <vector>
+#include <ctime>
+
+#include "dap_enc_key.h"
+
+extern "C" {
+    typedef struct dap_cert dap_cert_t;
+}
+
+class DapCertificateInterface
+{
+public:
+    // Certificate access key types
+    enum class AccessKeyType {
+        Public = 0,
+        PublicAndPrivate = 1,
+        Error = -1
+    };
+
+    // Supported metadata value types
+    using MetadataValue = std::variant<std::string, bool, int, std::time_t, std::vector<uint8_t>>;
+    using MetadataMap = std::map<std::string, MetadataValue>;
+    
+    struct OperationResult {
+        bool success;
+        std::string errorMessage;
+        
+        OperationResult(bool s = true, const std::string& msg = "") 
+            : success(s), errorMessage(msg) {}
+    };
+    
+    // Certificate creation result
+    struct CertificateResult {
+        bool success;
+        std::string errorMessage;
+        dap_cert_t* certificate;
+        
+        CertificateResult(bool s = false, const std::string& msg = "", dap_cert_t* cert = nullptr)
+            : success(s), errorMessage(msg), certificate(cert) {}
+    };
+
+public:
+    DapCertificateInterface() = default;
+    ~DapCertificateInterface() = default;
+    
+    // Certificate operations
+    static CertificateResult createCertificate(const std::string& certName, dap_enc_key_type_t keyType);
+    static OperationResult addMetadata(dap_cert_t* cert, const MetadataMap& metadata);
+    static OperationResult saveCertificate(dap_cert_t* cert, const std::string& directoryPath);
+    static CertificateResult loadCertificateFromFile(const std::string& filePath);
+    static CertificateResult loadCertificate(const std::string& certPathOrName);
+    static std::pair<bool, std::string> getPublicKey(dap_cert_t* cert, const std::string& format = "hex");
+    static std::pair<bool, std::string> getPublicKeyFromPath(const std::string& certPathOrName, const std::string& format = "hex");
+    static AccessKeyType getAccessKeyType(const std::string& certFilePath);
+    static bool isFilePath(const std::string& input);
+    static std::vector<std::string> getSupportedSignatureTypes();
+    
+    static CertificateResult createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName);
+
+private:
+    // New private method: load certificate without adding to SDK registry
+    static CertificateResult loadCertificateFromFileWithoutRegistry(const std::string& filePath);
+    
+    static void addMetadataByType(dap_cert_t* cert, const std::string& key, const MetadataValue& value);
+    static bool isValidCertificateName(const std::string& certName);
+    static bool isValidDirectoryPath(const std::string& directoryPath);
+};
+
+#endif // DAPCERTIFICATEINTERFACE_H 
