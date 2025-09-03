@@ -22,17 +22,22 @@ public:
 
     static QJsonArray getWalletList(const QStringList &pathList);
     static QString getWalletStatus(const fs::path &file);
-    static QString getWalletAddress(const QString& walletName, const QString& walletPath, const QString& networkName, unsigned int &res);
+    static QString getWalletAddress(const QString &walletName, const QString &walletPath, const QString &networkName, unsigned int &res);
 
-    static QPair<bool, QString> createWallet(const QString& walletName, const QString& walletPath, const QString& signature, const QString& hash = "", const QString& password = "");
-    static QVariant activateOrDeactivateWallet(const QString &walletName, const QString& walletPath, const QString& command, const QString& ttl = "60", const QString& password = "");
-    static bool addPasswordWallet(const QString &walletPath, const QString& walletName, const QString& password = ""); //TODO
-    static bool removePasswordWallet(const QString &walletPath, const QString& walletName, const QString& password = ""); //TODO
+    static QPair<bool, QString> createWallet(const QString &walletName, const QString &walletPath, const QString &signature, const QString &hash = "", const QString &password = "");
+    static QVariant activateOrDeactivateWallet(const QString &walletName, const QString &walletPath, const QString &command, const QString &ttl = "60", const QString &password = "");
+    static bool addPasswordWallet(const QString &walletPath, const QString &walletName, const QString &password = "");    // TODO
+    static bool removePasswordWallet(const QString &walletPath, const QString &walletName, const QString &password = ""); // TODO
 
-    static dap_enc_key_t* getWalletKey(const QString &walletName, const QString &walletPath);
+    static dap_enc_key_t *getWalletKey(const QString &walletName, const QString &walletPath);
+
+    // Public key extraction methods
+    static QString getWalletPublicKeyHash(const QString &walletName, const QString &walletPath);
+    static QString getWalletPublicKeyStr(const QString &walletName, const QString &walletPath, const QString &format = "hex");
+    static QString getPublicKeyHashFromAddress(const QString &address);
 
 protected:
-    static QString getFullWalletPath(const QString& path, const QString& walletName);
+    static QString getFullWalletPath(const QString &path, const QString &walletName);
 
     static const QMap<QString, uint64_t> NETWORKS_ID;
 };
