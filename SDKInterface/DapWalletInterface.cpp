@@ -576,7 +576,8 @@ QString DapWalletInterface::getPublicKeyHashFromAddress(const QString &address)
     QString result;
     if (l_hash_str)
     {
-        result = QString("0x%1").arg(QString(l_hash_str));
+        QString hashStr = QString(l_hash_str);
+        result = hashStr.startsWith("0x") ? hashStr : QString("0x%1").arg(hashStr);
         DAP_DELETE(l_hash_str);
     }
 
