@@ -45,9 +45,20 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     CXX_STANDARD_REQUIRED ON
 )
 
-# Add Test subdirectory if it exists
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test/CMakeLists.txt")
-    add_subdirectory(Test)
-endif()
+# Add tests conditionally (mirror HttpClient pattern)
+if(NOT IOS AND WALLET_TEST_ENABLED)
+    # Check if SDKInterface tests should be built based on TEST_GROUPS
+    if("${TEST_GROUPS}" STREQUAL "all")
+        set(ENABLE_SDKINTERFACE ON)
+    else()
+        string(FIND "${TEST_GROUPS}" "SDKInterface" SDKINTERFACE_FOUND)
+        if(NOT ${SDKINTERFACE_FOUND} EQUAL -1)
+            set(ENABLE_SDKINTERFACE ON)
+        endif()
+    endif()
 
-enable_testing()
+    if(ENABLE_SDKINTERFACE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test")
+        message(STATUS "Adding SDKInterface tests")
+        add_subdirectory(Test SDKInterface_Test_build)
+    endif()
+endif()
