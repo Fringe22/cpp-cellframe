@@ -14,6 +14,7 @@ extern "C" {
 #include "dap_common.h"
 #include "dap_binary_tree.h"
 #include "dap_list.h"
+#include "dap_hash.h"
 }
 
 namespace fs = std::filesystem;
@@ -455,4 +456,20 @@ DapCertificateInterface::createPublicCertificateFromCertificate(dap_cert_t* sour
     }
     
     return CertificateResult(true, "", newCert);
+} 
+
+std::string DapCertificateInterface::getPublicKeyHash(dap_cert_t* cert)
+{
+    if (!cert) {
+        return std::string();
+    }
+    dap_hash_fast_t hash = {0};
+    if (dap_cert_get_pkey_hash(cert, &hash)) {
+        return std::string();
+    }
+    const char* hashStr = dap_chain_hash_fast_to_str_static(&hash);
+    if (!hashStr) {
+        return std::string();
+    }
+    return std::string(hashStr);
 } 
