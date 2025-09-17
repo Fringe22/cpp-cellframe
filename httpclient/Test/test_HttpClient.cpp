@@ -46,7 +46,7 @@ void TestHttpClient::cleanupTestCase()
 void TestHttpClient::testGetRequest()
 {
     qDebug() << "\n=== Testing GET request to pub.cellframe.net ===";
-    qDebug() << "Target: pub.cellframe.net:80 Path: /linux/cellframe-wallet/release-4.0/latest.amd64";
+    qDebug() << "Target: pub.cellframe.net:80 Path: /linux/cellframe-wallet/release-4.2/latest.amd64";
 
     HttpClient *client = new HttpClient("pub.cellframe.net", 80);
     client->setAutoRedirect(false); // Disable automatic redirects for manual handling
@@ -54,13 +54,13 @@ void TestHttpClient::testGetRequest()
     // Use local event loop
     QEventLoop localLoop;
     bool testSuccess = false;
-    
+
     // Create headers for GET request
     QMap<QString, QString> headers;
     headers["Accept"] = "text/plain";
     headers["User-Agent"] = "CellframeWallet-Test/1.0";
 
-    client->Get("/linux/cellframe-wallet/release-4.0/latest.amd64", headers,
+    client->Get("/linux/cellframe-wallet/release-4.2/latest.amd64", headers,
                 [&testSuccess, &localLoop](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int statusCode)
                 {
                     qDebug() << "GET Response received:";
@@ -74,7 +74,7 @@ void TestHttpClient::testGetRequest()
                         {
                             QString location = headers["Location"];
                             qDebug() << "Redirect Location:" << location;
-                            
+
                             // Check if location contains expected path elements
                             if (location.contains("cellframe-wallet") && location.contains(".deb"))
                             {
@@ -87,7 +87,7 @@ void TestHttpClient::testGetRequest()
                     {
                         QByteArray responseData(static_cast<const char *>(data), dataSize);
                         qDebug() << "Response data:" << responseData.left(100); // First 100 bytes
-                        
+
                         if (!responseData.isEmpty())
                         {
                             testSuccess = true;
@@ -99,7 +99,7 @@ void TestHttpClient::testGetRequest()
                         qWarning() << "GET test - unexpected status:" << statusCode;
                     }
                     localLoop.quit();
-                }, 
+                },
                 [&localLoop](int errorCode, const QString &errorMsg)
                 {
                     qWarning() << "GET Error:" << errorCode << errorMsg;
@@ -120,13 +120,13 @@ void TestHttpClient::testPostRequest()
 {
     qDebug() << "\n=== Testing POST request to dev.rpc.cellframe.net ===";
     qDebug() << "Target: dev.rpc.cellframe.net:80 Path: /";
-    
+
     HttpClient *client = new HttpClient("dev.rpc.cellframe.net", 80);
 
     // Use local event loop
     QEventLoop localLoop;
     bool testSuccess = false;
-    
+
     // Create simple JSON-RPC request
     QJsonObject request;
     request["jsonrpc"] = "2.0";
@@ -135,7 +135,7 @@ void TestHttpClient::testPostRequest()
     request["id"] = 1;
 
     QByteArray postData = QJsonDocument(request).toJson();
-    
+
     client->Post("/", postData, "application/json",
                  [&testSuccess, &localLoop](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int statusCode)
                  {
@@ -143,7 +143,7 @@ void TestHttpClient::testPostRequest()
                      qDebug() << "POST Response received:";
                      qDebug() << "Status code:" << statusCode;
                      qDebug() << "Data size:" << dataSize;
-                     
+
                      if (statusCode == 200 && data && dataSize > 0)
                      {
                          QByteArray responseData(static_cast<const char *>(data), dataSize);
@@ -178,7 +178,7 @@ void TestHttpClient::testPostRequest()
                          qWarning() << "POST test - unexpected status:" << statusCode;
                      }
                      localLoop.quit();
-                 }, 
+                 },
                  [&localLoop](int errorCode, const QString &errorMsg)
                  {
                      qWarning() << "POST Error:" << errorCode << errorMsg;
@@ -202,30 +202,30 @@ void TestHttpClient::testStreamingRequest()
 {
     qDebug() << "\n=== Testing Streaming Request ===";
     qDebug() << "Target: httpbin.org:80 Path: /stream/10";
-    
+
     HttpClient *client = new HttpClient("httpbin.org", 80);
-    
+
     QEventLoop localLoop;
     bool testSuccess = false;
     size_t totalReceived = 0;
     int chunkCount = 0;
-    
+
     // Test streaming with progress callback (should enable streaming mode)
     client->Get("/stream/10", QMap<QString, QString>(),
         nullptr, // No response callback - only progress
         [&chunkCount, &totalReceived](const void *data, size_t chunkSize, size_t totalSize) {
             chunkCount++;
             totalReceived += chunkSize;
-            
+
             qDebug() << QString("Stream chunk %1: %2 bytes (total received: %3, expected total: %4)")
                         .arg(chunkCount)
                         .arg(chunkSize)
                         .arg(totalReceived)
                         .arg(totalSize > 0 ? QString::number(totalSize) : "unknown");
-            
+
             // Show preview of streamed data
             if (data && chunkSize > 0) {
-                QString chunkData = QString::fromUtf8(static_cast<const char*>(data), 
+                QString chunkData = QString::fromUtf8(static_cast<const char*>(data),
                                                      qMin(chunkSize, size_t(100)));
                 qDebug() << "Chunk preview:" << chunkData.left(50) + "...";
             }
@@ -234,7 +234,7 @@ void TestHttpClient::testStreamingRequest()
             qWarning() << "Streaming Error:" << errorCode << errorMsg;
             localLoop.quit();
         });
-    
+
     // Wait for streaming to complete with timeout
     QTimer::singleShot(10000, [&localLoop, &testSuccess, &chunkCount, &totalReceived]() {
         // Consider test successful if we received multiple chunks
@@ -246,16 +246,16 @@ void TestHttpClient::testStreamingRequest()
         }
         localLoop.quit();
     });
-    
+
     localLoop.exec();
-    
+
     delete client;
-    
+
     // Verify that we received chunks
     QVERIFY2(chunkCount > 0, "Should have received streaming chunks");
     QVERIFY2(totalReceived > 0, "Should have received some data");
     QVERIFY2(testSuccess, "Streaming request should complete successfully");
-    
+
     qDebug() << QString("✓ Streaming test completed: %1 chunks, %2 bytes total")
                 .arg(chunkCount).arg(totalReceived);
 }
@@ -263,16 +263,16 @@ void TestHttpClient::testStreamingRequest()
 void TestHttpClient::testFileDownload()
 {
     qDebug() << "\n=== Testing File Download ===";
-    
+
     // Create temporary directory for test file
     QTemporaryDir tempDir;
     QVERIFY2(tempDir.isValid(), "Failed to create temporary directory");
-    
+
     QString filePath = tempDir.path() + "/test_download.json";
     qDebug() << "Download path:" << filePath;
-    
+
     HttpClient *client = new HttpClient("httpbin.org", 80);
-    
+
     // Use shared_ptr to protect QEventLoop from premature destruction
     auto eventLoop = std::make_shared<QEventLoop>();
     bool downloadComplete = false;
@@ -280,7 +280,7 @@ void TestHttpClient::testFileDownload()
     size_t lastProgress = 0;
     size_t finalSize = 0;
     QTimer completionCheckTimer;
-    
+
     client->downloadFile("/json", filePath, QMap<QString, QString>(),
         [&lastProgress, &downloadComplete, &downloadSuccess, &finalSize, eventLoop](size_t downloaded, size_t total) {
             if (downloaded != lastProgress) {
@@ -290,7 +290,7 @@ void TestHttpClient::testFileDownload()
                             .arg(total > 0 ? QString::number(downloaded * 100 / total) : "unknown");
                 lastProgress = downloaded;
             }
-            
+
             // Check for completion like dap-sdk tests - when we have expected size and received it all
             if (total > 0 && downloaded >= total) {
                 qDebug() << "✓ Download completed via progress callback";
@@ -309,7 +309,7 @@ void TestHttpClient::testFileDownload()
                 eventLoop->quit();
             }
         });
-    
+
     // Backup completion check with timeout (like dap-sdk tests)
     completionCheckTimer.setSingleShot(true);
     completionCheckTimer.setInterval(15000);
@@ -325,21 +325,21 @@ void TestHttpClient::testFileDownload()
         }
     });
     completionCheckTimer.start();
-    
+
     eventLoop->exec();
     completionCheckTimer.stop();
-    
+
     delete client;
-    
+
     // Check if file was created and has content
     QFileInfo fileInfo(filePath);
     QVERIFY2(downloadComplete, "Download should have completed");
     QVERIFY2(fileInfo.exists(), "Downloaded file should exist");
     QVERIFY2(fileInfo.size() > 0, "Downloaded file should have content");
-    
+
     qDebug() << QString("✓ File download test passed (file size: %1 bytes, progress reported: %2)")
                 .arg(fileInfo.size()).arg(finalSize);
-    
+
     // Verify file content
     QFile file(filePath);
     if (file.open(QIODevice::ReadOnly)) {
@@ -352,39 +352,39 @@ void TestHttpClient::testFileDownload()
 void TestHttpClient::testResumeDownload()
 {
     qDebug() << "\n=== Testing Resume Download ===";
-    
+
     QTemporaryDir tempDir;
     QVERIFY2(tempDir.isValid(), "Failed to create temporary directory");
-    
+
     QString filePath = tempDir.path() + "/test_resume.json";
-    
+
     // First, create partial file
     QFile partialFile(filePath);
     QVERIFY2(partialFile.open(QIODevice::WriteOnly), "Should be able to create partial file");
     partialFile.write("{\"partial\": true,\n");
     partialFile.close();
-    
+
     qint64 initialSize = QFileInfo(filePath).size();
     qDebug() << "Initial file size:" << initialSize;
     QVERIFY2(initialSize > 0, "Partial file should have content");
-    
+
     HttpClient *client = new HttpClient("httpbin.org", 80);
-    
+
     // Use shared_ptr to protect QEventLoop from premature destruction
     auto eventLoop = std::make_shared<QEventLoop>();
     bool downloadComplete = false;
     bool downloadSuccess = false;
     size_t finalDownloadSize = 0;
     QTimer completionCheckTimer;
-    
+
     client->downloadFile("/json", filePath, QMap<QString, QString>(),
         [&downloadComplete, &downloadSuccess, &finalDownloadSize, eventLoop](size_t downloaded, size_t total) {
             qDebug() << QString("Resume download progress: %1/%2 bytes")
                         .arg(downloaded)
                         .arg(total > 0 ? QString::number(total) : "unknown");
-            
+
             finalDownloadSize = downloaded;
-            
+
             // Check for completion like dap-sdk tests
             if (total > 0 && downloaded >= total) {
                 qDebug() << "✓ Resume download completed via progress callback";
@@ -403,7 +403,7 @@ void TestHttpClient::testResumeDownload()
             }
         },
         true); // append = true for resume
-    
+
     // Backup completion check with timeout (like dap-sdk tests)
     completionCheckTimer.setSingleShot(true);
     completionCheckTimer.setInterval(15000);
@@ -418,18 +418,18 @@ void TestHttpClient::testResumeDownload()
         }
     });
     completionCheckTimer.start();
-    
+
     eventLoop->exec();
     completionCheckTimer.stop();
-    
+
     delete client;
-    
+
     qint64 finalSize = QFileInfo(filePath).size();
     QVERIFY2(downloadComplete, "Resume download should have completed");
     QVERIFY2(finalSize > initialSize, "File should have grown after resume");
-    
+
     qDebug() << QString("✓ Resume download test passed (size: %1 → %2 bytes, progress: %3)")
                 .arg(initialSize).arg(finalSize).arg(finalDownloadSize);
 }
 
-QTEST_GUILESS_MAIN(TestHttpClient) 
+QTEST_GUILESS_MAIN(TestHttpClient)
