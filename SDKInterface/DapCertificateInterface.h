@@ -51,6 +51,7 @@ public:
     
     // Certificate operations
     static CertificateResult createCertificate(const std::string& certName, dap_enc_key_type_t keyType);
+    static CertificateResult createCertificateWithSeed(const std::string& certName, dap_enc_key_type_t keyType, const std::string& seed);
     static OperationResult addMetadata(dap_cert_t* cert, const MetadataMap& metadata);
     static OperationResult saveCertificate(dap_cert_t* cert, const std::string& directoryPath);
     static CertificateResult loadCertificateFromFile(const std::string& filePath);
