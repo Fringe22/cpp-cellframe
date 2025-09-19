@@ -477,4 +477,59 @@ std::string DapCertificateInterface::getPublicKeyHash(dap_cert_t* cert)
     std::string result(hashStr);
     DAP_DELETE(hashStr);
     return result;
+}
+
+std::map<std::string, std::string> DapCertificateInterface::getMetadata(dap_cert_t* cert)
+{
+    std::map<std::string, std::string> metadata;
+    
+    if(!cert || !cert->metadata)
+    {
+        return metadata;
+    }
+    
+    dap_list_t* metaList = dap_binary_tree_inorder_list(cert->metadata);
+    if(!metaList)
+    {
+        return metadata;
+    }
+    
+    dap_list_t* metaListItem = dap_list_first(metaList);
+    while(metaListItem)
+    {
+        dap_cert_metadata_t* metaItem = (dap_cert_metadata_t*)metaListItem->data;
+        if(metaItem && metaItem->key)
+        {
+            std::string key(metaItem->key);
+            std::string value;
+            
+            switch(metaItem->type)
+            {
+                case DAP_CERT_META_STRING:
+                    value = std::string((char*)metaItem->value, metaItem->length);
+                    break;
+                case DAP_CERT_META_BOOL:
+                    value = *((bool*)metaItem->value) ? "true" : "false";
+                    break;
+                case DAP_CERT_META_INT:
+                    value = std::to_string(*((int*)metaItem->value));
+                    break;
+                case DAP_CERT_META_DATETIME:
+                    value = std::to_string(*((time_t*)metaItem->value));
+                    break;
+                case DAP_CERT_META_DATETIME_PERIOD:
+                    value = std::to_string(*((time_t*)metaItem->value));
+                    break;
+                default:
+                    value = "[binary data]";
+                    break;
+            }
+            
+            metadata[key] = value;
+        }
+        metaListItem = metaListItem->next;
+    }
+    
+    dap_list_free(metaList);
+    return metadata;
 } 
