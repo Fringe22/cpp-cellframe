@@ -1,27 +1,24 @@
 #include "DapWalletInterface.h"
+#include "dap_sign.h"
 
-const QMap<QString, uint64_t> DapWalletInterface::NETWORKS_ID = {{QString("Backbone"), 0x0404202200000000}
-                                                                ,{QString("KelVPN"), 0x1807202300000000}
-                                                                ,{QString("mileena"), 0x000000000000cccc}
-                                                                ,{QString("raiden"), 0x000000000000bbbb}
-                                                                ,{QString("riemann"), 0x000000000000dddd}
-                                                                ,{QString("subzero"), 0x000000000000acca}};
+const QMap<QString, uint64_t> DapWalletInterface::NETWORKS_ID = {{QString("Backbone"), 0x0404202200000000}, {QString("KelVPN"), 0x1807202300000000}, {QString("mileena"), 0x000000000000cccc}, {QString("raiden"), 0x000000000000bbbb}, {QString("riemann"), 0x000000000000dddd}, {QString("subzero"), 0x000000000000acca}};
 
-QJsonArray DapWalletInterface::getWalletList(const QStringList& pathList)
+QJsonArray DapWalletInterface::getWalletList(const QStringList &pathList)
 {
-    auto getWalletList = [](const std::string& path) -> QMap<QString, fs::path>
+    auto getWalletList = [](const std::string &path) -> QMap<QString, fs::path>
     {
         QMap<QString, fs::path> result;
-        if (!fs::exists(path))
+        if(!fs::exists(path))
         {
             return result;
         }
-        if (!fs::is_directory(path))
+        if(!fs::is_directory(path))
         {
             return result;
         }
-        for (const auto& entry : fs::directory_iterator(path)) {
-            if (fs::is_regular_file(entry.status()))
+        for(const auto &entry : fs::directory_iterator(path))
+        {
+            if(fs::is_regular_file(entry.status()))
             {
                 fs::path file = entry.path();
                 std::string extension = file.extension().string();
@@ -37,10 +34,10 @@ QJsonArray DapWalletInterface::getWalletList(const QStringList& pathList)
     };
 
     QJsonArray walletsArray;
-    for(const QString& path: pathList)
+    for(const QString &path : pathList)
     {
-        QMap<QString,fs::path> pathMap = getWalletList(path.toStdString());
-        for(const auto &key: pathMap.keys())
+        QMap<QString, fs::path> pathMap = getWalletList(path.toStdString());
+        for(const auto &key : pathMap.keys())
         {
             QJsonObject walletObj;
             walletObj.insert(Dap::JsonKeys::NAME, key);
@@ -53,6 +50,21 @@ QJsonArray DapWalletInterface::getWalletList(const QStringList& pathList)
                 continue;
             }
             walletObj.insert(Dap::JsonKeys::STATUS, status);
+
+            // Add public key hash
+            if(QString publicKeyHash = getWalletPublicKeyHash(key, QString::fromStdString(parentPath));
+                !publicKeyHash.isEmpty())
+            {
+                walletObj.insert("publicKeyHash", publicKeyHash);
+            }
+
+            if(QString signs = QString::fromStdString(getWalletSigns(pathMap[key])); !signs.isEmpty())
+            {
+                walletObj.insert(Dap::JsonKeys::SIGNS, signs);
+                bool deprecated = DapWalletInterface::isSignDeprecated(signs.toStdString());
+                walletObj.insert(Dap::JsonKeys::SIGN_DEPRICATED, deprecated);
+            }
+
             walletsArray.append(walletObj);
         }
     }
@@ -68,7 +80,7 @@ QString DapWalletInterface::getWalletStatus(const fs::path &file)
     const char *l_file_name = fileName.c_str();
     dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(l_file_name, a_wallet_path, &res);
     QString result;
-    if (l_wallet)
+    if(l_wallet)
     {
         if(l_wallet->flags & DAP_WALLET$M_FL_ACTIVE)
         {
@@ -90,7 +102,7 @@ QString DapWalletInterface::getWalletStatus(const fs::path &file)
     return result;
 }
 
-QString DapWalletInterface::getWalletAddress(const QString& walletName, const QString& walletPath, const QString& networkName, unsigned int &res)
+QString DapWalletInterface::getWalletAddress(const QString &walletName, const QString &walletPath, const QString &networkName, unsigned int &res)
 {
 
     QString fileName = walletName + ".dwallet";
@@ -100,7 +112,7 @@ QString DapWalletInterface::getWalletAddress(const QString& walletName, const QS
     const char *l_file_name = stdWalletFile.c_str();
     dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(l_file_name, a_wallet_path, &res);
     QString result;
-    if (l_wallet)
+    if(l_wallet)
     {
         dap_chain_net_id_t l_net_id = {.uint64 = NETWORKS_ID.value(networkName)};
         dap_chain_addr_t *l_addr = dap_chain_wallet_get_addr(l_wallet, l_net_id);
@@ -113,48 +125,47 @@ QString DapWalletInterface::getWalletAddress(const QString& walletName, const QS
 
 QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName, const QString &walletPath, const QString &signature, const QString &hash, const QString &password)
 {
-//Example
-//    DapWalletInterface::createWallet("testWalletMan", "/opt/cellframe-dashboard/data/wallet", "sig_dil", "0x489cd5dbc708c7e541de4d7cd91ce6d0f1613573b7fc5b40d3942ccb9555cf35");
-                                                                                                           ///hash - sha256
-    std::string std_string_walletName      = walletName.toStdString();
-    std::string std_string_walletPath      = walletPath.toStdString();
-    std::string std_string_hash            = hash.toStdString();
-    std::string std_string_password        = password.toStdString();
-    std::string std_string_signature_type  = signature.toStdString();
+    // Example
+    //     DapWalletInterface::createWallet("testWalletMan", "/opt/cellframe-dashboard/data/wallet", "sig_dil", "0x489cd5dbc708c7e541de4d7cd91ce6d0f1613573b7fc5b40d3942ccb9555cf35");
+    /// hash - sha256
+    std::string std_string_walletName = walletName.toStdString();
+    std::string std_string_walletPath = walletPath.toStdString();
+    std::string std_string_hash = hash.toStdString();
+    std::string std_string_password = password.toStdString();
+    std::string std_string_signature_type = signature.toStdString();
 
     QStringList signList = signature.split(" ", Qt::SkipEmptyParts);
     if(signList.count() > 1)
-        std_string_signature_type  = signList.first().toStdString();
+        std_string_signature_type = signList.first().toStdString();
 
-
-    const char *s_wallet_name      = std_string_walletName.c_str();
-    const char *s_wallet_path      = std_string_walletPath.c_str();
-    const char *s_wallet_hash      = std_string_hash.c_str();
+    const char *s_wallet_name = std_string_walletName.c_str();
+    const char *s_wallet_path = std_string_walletPath.c_str();
+    const char *s_wallet_hash = std_string_hash.c_str();
     const char *s_wallet_sign_type = std_string_signature_type.c_str();
-    const char *s_wallet_password  = NULL;
+    const char *s_wallet_password = NULL;
 
     if(!password.isEmpty())
-        s_wallet_password= std_string_password.c_str();
+        s_wallet_password = std_string_password.c_str();
 
     dap_sign_type_t l_sig_type = dap_sign_type_from_str(s_wallet_sign_type);
     dap_chain_wallet_t *l_wallet = NULL;
 
-    if ( l_sig_type.type == SIG_TYPE_NULL )
+    if(l_sig_type.type == SIG_TYPE_NULL)
     {
-        qWarning()<< "Invalid signature type '%s'" << s_wallet_sign_type <<" , you can use the following: " << dap_sign_get_str_recommended_types();
+        qWarning() << "Invalid signature type '%s'" << s_wallet_sign_type << " , you can use the following: " << dap_sign_get_str_recommended_types();
         return qMakePair(false, QString("Invalid signature type"));
     }
 
-    if (dap_sign_type_is_depricated(l_sig_type))
+    if(dap_sign_type_is_deprecated(l_sig_type))
     {
-        qWarning()<< "Tesla, picnic, bliss algorithms is not supported, please, use another variant: " << dap_sign_get_str_recommended_types();
+        qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant: " << dap_sign_get_str_recommended_types();
         return qMakePair(false, QString("Tesla, picnic, bliss algorithms is not supported"));
     }
 
     // Check if this is a multi-signature request
-    if (l_sig_type.type == SIG_TYPE_MULTI_CHAINED)
+    if(l_sig_type.type == SIG_TYPE_MULTI_CHAINED)
     {
-        if (signList.size() < 2)
+        if(signList.size() < 2)
         {
             qWarning() << "For multi-signature wallet, at least 2 signature types must be specified";
             return qMakePair(false, QString("For multi-signature wallet, at least 2 signature types must be specified"));
@@ -163,55 +174,55 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
         // Validate each signature type
         dap_sign_type_t l_types[signList.size()];
         size_t l_count_signs = 0;
-        
-        for (const QString& sigStr : signList)
+
+        for(const QString &sigStr : signList)
         {
             std::string std_sig_str = sigStr.trimmed().toStdString();
-            const char* sig_c_str = std_sig_str.c_str();
-            
+            const char *sig_c_str = std_sig_str.c_str();
+
             l_types[l_count_signs] = dap_sign_type_from_str(sig_c_str);
-            if (l_types[l_count_signs].type == SIG_TYPE_NULL)
+            if(l_types[l_count_signs].type == SIG_TYPE_NULL)
             {
                 qWarning() << "Invalid signature type '" << sig_c_str << "', you can use the following:" << dap_sign_get_str_recommended_types();
                 return qMakePair(false, QString("Invalid signature type: %1").arg(sigStr));
             }
-            
-            if (dap_sign_type_is_depricated(l_types[l_count_signs]))
+
+            if(dap_sign_type_is_deprecated(l_types[l_count_signs]))
             {
                 qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
                 return qMakePair(false, QString("Deprecated algorithm not supported: %1").arg(sigStr));
             }
-            
+
             l_count_signs++;
         }
 
         // Process seed if provided
         uint8_t *l_seed = NULL;
         size_t l_seed_size = 0;
-        
-        if (!hash.isEmpty())
+
+        if(!hash.isEmpty())
         {
             char l_seed_hash_str[DAP_CHAIN_HASH_FAST_STR_SIZE];
             size_t l_restore_str_size = 0;
 
-            char *l_hash_str = (char*)s_wallet_hash;
+            char *l_hash_str = (char *)s_wallet_hash;
             dap_strncpy(l_seed_hash_str, l_hash_str, DAP_CHAIN_HASH_FAST_STR_SIZE);
             l_restore_str_size = dap_strlen(l_seed_hash_str);
 
-            if (l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
+            if(l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
             {
                 l_seed_size = (l_restore_str_size - 2) / 2;
                 l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
                 if(!l_seed)
                 {
-                    qWarning()<<"Memory allocation error.";
+                    qWarning() << "Memory allocation error.";
                     return qMakePair(false, QString("Memory allocation error."));
                 }
                 dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
             }
             else
             {
-                qWarning()<<"Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
+                qWarning() << "Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
                 return qMakePair(false, QString("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
             }
         }
@@ -220,10 +231,10 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
 
         // Create multi-signature wallet
         l_wallet = dap_chain_wallet_create_with_seed_multi(s_wallet_name, s_wallet_path,
-                                                          l_types, l_count_signs,
-                                                          l_seed, l_seed_size, s_wallet_password);
-        
-        if (l_seed)
+                                                           l_types, l_count_signs,
+                                                           l_seed, l_seed_size, s_wallet_password);
+
+        if(l_seed)
         {
             DAP_DELETE(l_seed);
         }
@@ -236,40 +247,40 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
         char l_seed_hash_str[DAP_CHAIN_HASH_FAST_STR_SIZE];
         size_t l_restore_str_size = 0;
 
-        char *l_hash_str = (char*)s_wallet_hash;
+        char *l_hash_str = (char *)s_wallet_hash;
         dap_strncpy(l_seed_hash_str, l_hash_str, DAP_CHAIN_HASH_FAST_STR_SIZE);
         l_restore_str_size = dap_strlen(l_seed_hash_str);
 
-        if (l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
+        if(l_restore_str_size > 3 && !dap_strncmp(l_seed_hash_str, "0x", 2) && (!dap_is_hex_string(l_seed_hash_str + 2, l_restore_str_size - 2)))
         {
             l_seed_size = (l_restore_str_size - 2) / 2;
             l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
             if(!l_seed)
             {
-                qWarning()<<"Memory allocation error.";
+                qWarning() << "Memory allocation error.";
                 return qMakePair(false, QString("Memory allocation error."));
             }
             dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
         }
         else
         {
-            qWarning()<<"Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
+            qWarning() << "Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
             return qMakePair(false, QString("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
         }
 
-        if (!l_seed)
+        if(!l_seed)
             l_wallet = dap_chain_wallet_create(s_wallet_name, s_wallet_path, l_sig_type, s_wallet_password);
         else
             l_wallet = dap_chain_wallet_create_with_seed(s_wallet_name, s_wallet_path, l_sig_type, l_seed, l_seed_size, s_wallet_password);
     }
 
-    if (l_wallet)
+    if(l_wallet)
     {
-        qInfo()<< "Wallet " << walletName << " has been created.";
+        qInfo() << "Wallet " << walletName << " has been created.";
         return qMakePair(true, walletName);
     }
 
-    qWarning()<< "Failed to create a wallet. " << walletName;
+    qWarning() << "Failed to create a wallet. " << walletName;
     return qMakePair(false, QString("Failed to create a wallet."));
 }
 
@@ -277,12 +288,12 @@ QVariant DapWalletInterface::activateOrDeactivateWallet(const QString &walletNam
 {
     std::string std_string_walletName = walletName.toStdString();
     std::string std_string_walletPath = walletPath.toStdString();
-    std::string std_string_password   = password.toStdString();
+    std::string std_string_password = password.toStdString();
 
-    const char *s_wallet_name     = std_string_walletName.c_str();
-    const char *s_wallet_path     = std_string_walletPath.c_str();
+    const char *s_wallet_name = std_string_walletName.c_str();
+    const char *s_wallet_path = std_string_walletPath.c_str();
     const char *s_wallet_password = NULL;
-    uint16_t s_wallet_ttl   = 60;
+    uint16_t s_wallet_ttl = 60;
 
     if(!password.isEmpty())
     {
@@ -291,7 +302,7 @@ QVariant DapWalletInterface::activateOrDeactivateWallet(const QString &walletNam
 
     if(!ttl.isEmpty())
     {
-        s_wallet_ttl   = ttl.toUInt();
+        s_wallet_ttl = ttl.toUInt();
     }
 
     int res = 0;
@@ -306,33 +317,34 @@ QVariant DapWalletInterface::activateOrDeactivateWallet(const QString &walletNam
         res = dap_chain_wallet_deactivate(s_wallet_name, strlen(s_wallet_name));
     }
 
-    switch (res) {
-    case -22: //Error
+    switch (res)
+    {
+    case -22: // Error
     {
         resStr = "Error.";
         break;
     }
-    case -16: //Wallet has been activated, do deactivation first
+    case -16: // Wallet has been activated, do deactivation first
     {
         resStr = "Error. Wallet has been activated, do deactivation first";
         break;
     }
-    case -11: //Invalid password
+    case -11: // Invalid password
     {
         resStr = "Error. Invalid password";
         break;
     }
-    case -101: //Can't activate unprotected wallet
+    case -101: // Can't activate unprotected wallet
     {
         resStr = "Error. Can't activate unprotected wallet";
         break;
     }
-    case -2: //No such file or directory
+    case -2: // No such file or directory
     {
         resStr = "Error. Wallet not found";
         break;
     }
-    case 0: //Success
+    case 0: // Success
     {
         resStr = command == "activate" ? "activated" : "deactivated";
         break;
@@ -344,7 +356,7 @@ QVariant DapWalletInterface::activateOrDeactivateWallet(const QString &walletNam
     return resStr;
 }
 
-bool DapWalletInterface::addPasswordWallet(const QString& walletPath, const QString &walletName, const QString &password)
+bool DapWalletInterface::addPasswordWallet(const QString &walletPath, const QString &walletName, const QString &password)
 {
     if(walletPath.isEmpty() || walletName.isEmpty() || password.isEmpty())
     {
@@ -358,8 +370,9 @@ bool DapWalletInterface::addPasswordWallet(const QString& walletPath, const QStr
     const char *s_wallet_password = stdWalletPass.c_str();
 
     dap_chain_wallet_t *s_wallet = dap_chain_wallet_open_file(s_wallet_path, NULL, NULL);
-    if(!s_wallet) {
-        qWarning()<<"[addPasswordWallet] Can't open wallet " << s_wallet_path;
+    if(!s_wallet)
+    {
+        qWarning() << "[addPasswordWallet] Can't open wallet " << s_wallet_path;
         return false;
     }
     bool resultStatus = false;
@@ -372,7 +385,7 @@ bool DapWalletInterface::addPasswordWallet(const QString& walletPath, const QStr
     return resultStatus;
 }
 
-bool DapWalletInterface::removePasswordWallet(const QString& walletPath, const QString &walletName, const QString &password)
+bool DapWalletInterface::removePasswordWallet(const QString &walletPath, const QString &walletName, const QString &password)
 {
     if(walletPath.isEmpty() || walletName.isEmpty() || password.isEmpty())
     {
@@ -386,8 +399,9 @@ bool DapWalletInterface::removePasswordWallet(const QString& walletPath, const Q
     const char *s_wallet_password = stdWalletPass.c_str();
 
     dap_chain_wallet_t *s_wallet = dap_chain_wallet_open_file(s_wallet_path, s_wallet_password, NULL);
-    if(!s_wallet) {
-        qWarning()<<"[removePasswordWallet] Can't open wallet " << s_wallet_path;
+    if(!s_wallet)
+    {
+        qWarning() << "[removePasswordWallet] Can't open wallet " << s_wallet_path;
         return false;
     }
     bool resultStatus = false;
@@ -400,7 +414,7 @@ bool DapWalletInterface::removePasswordWallet(const QString& walletPath, const Q
     return resultStatus;
 }
 
-dap_enc_key_t *DapWalletInterface::getWalletKey(const QString& walletName, const QString& walletPath)
+dap_enc_key_t *DapWalletInterface::getWalletKey(const QString &walletName, const QString &walletPath)
 {
     std::string wNameString = walletName.toUtf8().constData();
     const char *wNameChar = wNameString.c_str();
@@ -410,10 +424,10 @@ dap_enc_key_t *DapWalletInterface::getWalletKey(const QString& walletName, const
 
     dap_enc_key_t *s_key = NULL;
 
-    dap_chain_wallet_t * l_wallet = dap_chain_wallet_open(wNameChar, wPathChar, NULL);
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(wNameChar, wPathChar, NULL);
     if(!l_wallet)
     {
-        qWarning()<<"Can't open wallet " << walletName << "\tpath: " << walletPath;
+        qWarning() << "Can't open wallet " << walletName << "\tpath: " << walletPath;
         return s_key;
     }
 
@@ -423,7 +437,226 @@ dap_enc_key_t *DapWalletInterface::getWalletKey(const QString& walletName, const
     return s_key;
 }
 
-QString DapWalletInterface::getFullWalletPath(const QString& path, const QString& walletName)
+QString DapWalletInterface::getFullWalletPath(const QString &path, const QString &walletName)
 {
     return QString("%1/%2.dwallet").arg(path, walletName);
+}
+
+QString DapWalletInterface::getWalletPublicKeyHash(const QString &walletName, const QString &walletPath)
+{
+    QString fileName = walletName + ".dwallet";
+    std::string stdWalletPath = walletPath.toStdString();
+    const char *a_wallet_path = stdWalletPath.c_str();
+    std::string stdWalletName = walletName.toStdString();
+    const char *l_wallet_name = stdWalletName.c_str();
+
+    // Try to open wallet without password first
+    unsigned int res = 0;
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(l_wallet_name, a_wallet_path, &res);
+    QString result;
+
+    if(l_wallet)
+    {
+        // Wallet opened successfully - extract public key hash
+        dap_hash_fast_t l_pkey_hash = {0};
+        if(dap_chain_wallet_get_pkey_hash(l_wallet, &l_pkey_hash) == 0)
+        {
+            // Convert hash to hex string with 0x prefix
+            char *l_hash_str = dap_chain_hash_fast_to_str_new(&l_pkey_hash);
+            if(l_hash_str)
+            {
+                result = QString(l_hash_str);
+                DAP_DELETE(l_hash_str);
+            }
+        }
+        else
+        {
+            qWarning() << "Failed to get public key hash from wallet" << walletName;
+        }
+        dap_chain_wallet_close(l_wallet);
+    }
+    else
+    {
+        // Wallet failed to open - check if it's because of password protection
+        QString fullPath = QString("%1/%2.dwallet").arg(walletPath, walletName);
+        QFileInfo fileInfo(fullPath);
+
+        if(fileInfo.exists())
+        {
+            // File exists but couldn't open - likely password protected
+            qDebug() << "Wallet" << walletName << "is password protected, skipping public key extraction";
+        }
+        else
+        {
+            // File doesn't exist or other error
+            if(res != 0)
+            {
+                qWarning() << "Cannot open wallet" << walletName << "at path" << walletPath << "- error code:" << res;
+            }
+            else
+            {
+                qWarning() << "Wallet file not found:" << fullPath;
+            }
+        }
+    }
+
+    return result;
+}
+
+QString DapWalletInterface::getWalletPublicKeyStr(const QString &walletName, const QString &walletPath, const QString &format)
+{
+    QString fileName = walletName + ".dwallet";
+    std::string stdWalletPath = walletPath.toStdString();
+    const char *a_wallet_path = stdWalletPath.c_str();
+    std::string stdWalletName = walletName.toStdString();
+    const char *l_wallet_name = stdWalletName.c_str();
+    std::string stdFormat = format.toStdString();
+    const char *l_format = stdFormat.c_str();
+
+    // Try to open wallet without password first
+    unsigned int res = 0;
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(l_wallet_name, a_wallet_path, &res);
+    QString result;
+
+    if(l_wallet)
+    {
+        // Wallet opened successfully - extract public key string
+        char *l_pkey_str = dap_chain_wallet_get_pkey_str(l_wallet, l_format);
+        if(l_pkey_str)
+        {
+            result = QString(l_pkey_str);
+            DAP_DELETE(l_pkey_str);
+            qDebug() << "Successfully extracted public key string from wallet" << walletName;
+        }
+        else
+        {
+            qWarning() << "Failed to get public key string from wallet" << walletName;
+        }
+        dap_chain_wallet_close(l_wallet);
+    }
+    else
+    {
+        // Wallet failed to open - check if it's because of password protection
+        QString fullPath = QString("%1/%2.dwallet").arg(walletPath, walletName);
+        QFileInfo fileInfo(fullPath);
+
+        if(fileInfo.exists())
+        {
+            // File exists but couldn't open - likely password protected
+            qDebug() << "Wallet" << walletName << "is password protected, skipping public key extraction";
+        }
+        else
+        {
+            // File doesn't exist or other error
+            if(res != 0)
+            {
+                qWarning() << "Cannot open wallet" << walletName << "at path" << walletPath << "- error code:" << res;
+            }
+            else
+            {
+                qWarning() << "Wallet file not found:" << fullPath;
+            }
+        }
+    }
+
+    return result;
+}
+
+QString DapWalletInterface::getPublicKeyHashFromAddress(const QString &address)
+{
+    std::string stdAddress = address.toStdString();
+    const char *l_addr_str = stdAddress.c_str();
+
+    // Parse address
+    dap_chain_addr_t *l_addr = dap_chain_addr_from_str(l_addr_str);
+    if(!l_addr)
+    {
+        qWarning() << "Cannot parse address" << address;
+        return QString();
+    }
+
+    // Extract public key hash from address
+    dap_hash_fast_t l_pkey_hash;
+    memcpy(&l_pkey_hash, &l_addr->data.hash, sizeof(dap_hash_fast_t));
+
+    // Convert hash to hex string with 0x prefix
+    char *l_hash_str = dap_chain_hash_fast_to_str_new(&l_pkey_hash);
+    QString result;
+    if(l_hash_str)
+    {
+        QString hashStr = QString(l_hash_str);
+        result = hashStr.startsWith("0x") ? hashStr : QString("0x%1").arg(hashStr);
+        DAP_DELETE(l_hash_str);
+    }
+
+    // Clean up
+    DAP_DELETE(l_addr);
+
+    return result;
+}
+
+std::string DapWalletInterface::getWalletSigns(const fs::path &file)
+{
+    std::string result;
+
+    // Open wallet by path, same approach as getWalletStatus
+    unsigned int res = 0;
+    std::string parentPath = file.parent_path().string();
+    const char *a_wallet_path = parentPath.c_str();
+    std::string fileName = file.filename().string();
+    const char *l_file_name = fileName.c_str();
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(l_file_name, a_wallet_path, &res);
+    if(!l_wallet)
+    {
+        return result;
+    }
+
+    // Use public SDK API to get number of certs and their key types
+    size_t certs_count = dap_chain_wallet_get_certs_number(l_wallet);
+    if(certs_count > 0)
+    {
+        if(certs_count == 1)
+        {
+            dap_enc_key_t *enc_key = dap_chain_wallet_get_key(l_wallet, 0);
+            if(enc_key)
+            {
+                const char *sign_str = dap_sign_type_to_str(dap_sign_type_from_key_type(enc_key->type));
+                if(sign_str)
+                    result = sign_str;
+            }
+        }
+        else
+        {
+            // Build comma-separated list
+            std::string signs;
+            for(size_t i = 0; i < certs_count; i++)
+            {
+                dap_enc_key_t *enc_key = dap_chain_wallet_get_key(l_wallet, (uint32_t)i);
+                if(enc_key)
+                {
+                    const char *sign_str = dap_sign_type_to_str(dap_sign_type_from_key_type(enc_key->type));
+                    if(sign_str)
+                    {
+                        signs += sign_str;
+                        if((i + 1) != certs_count)
+                            signs += ", ";
+                    }
+                }
+            }
+            result = signs;
+        }
+    }
+
+    dap_chain_wallet_close(l_wallet);
+    return result;
+}
+
+bool DapWalletInterface::isSignDeprecated(const std::string &signature)
+{
+    if(signature.empty())
+    {
+        return false;
+    }
+    dap_sign_type_t sig = dap_sign_type_from_str(signature.c_str());
+    return dap_sign_type_is_deprecated(sig);
 }

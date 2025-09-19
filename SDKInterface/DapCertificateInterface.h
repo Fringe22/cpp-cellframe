@@ -51,6 +51,7 @@ public:
     
     // Certificate operations
     static CertificateResult createCertificate(const std::string& certName, dap_enc_key_type_t keyType);
+    static CertificateResult createCertificateWithSeed(const std::string& certName, dap_enc_key_type_t keyType, const std::string& seed);
     static OperationResult addMetadata(dap_cert_t* cert, const MetadataMap& metadata);
     static OperationResult saveCertificate(dap_cert_t* cert, const std::string& directoryPath);
     static CertificateResult loadCertificateFromFile(const std::string& filePath);
@@ -60,6 +61,8 @@ public:
     static AccessKeyType getAccessKeyType(const std::string& certFilePath);
     static bool isFilePath(const std::string& input);
     static std::vector<std::string> getSupportedSignatureTypes();
+    // Returns public key hash string for the given certificate; empty string on error
+    static std::string getPublicKeyHash(dap_cert_t* cert);
     
     static CertificateResult createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName);
 

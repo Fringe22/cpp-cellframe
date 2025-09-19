@@ -14,6 +14,7 @@ extern "C" {
 #include "dap_common.h"
 #include "dap_binary_tree.h"
 #include "dap_list.h"
+#include "dap_hash.h"
 }
 
 namespace fs = std::filesystem;
@@ -36,6 +37,34 @@ DapCertificateInterface::createCertificate(const std::string& certName, dap_enc_
     if(!cert)
     {
         return CertificateResult(false, "Failed to generate certificate in memory");
+    }
+    
+    return CertificateResult(true, "", cert);
+}
+
+DapCertificateInterface::CertificateResult 
+DapCertificateInterface::createCertificateWithSeed(const std::string& certName, dap_enc_key_type_t keyType, const std::string& seed)
+{
+    if(!isValidCertificateName(certName))
+    {
+        return CertificateResult(false, "Invalid certificate name provided");
+    }
+    
+    if(keyType == DAP_ENC_KEY_TYPE_INVALID)
+    {
+        return CertificateResult(false, "Invalid key type");
+    }
+    
+    if(seed.empty())
+    {
+        return CertificateResult(false, "Seed cannot be empty");
+    }
+    
+    // Use the SDK function directly to create certificate with seed
+    dap_cert_t* cert = dap_cert_generate_mem_with_seed(certName.c_str(), keyType, seed.c_str(), seed.length());
+    if(!cert)
+    {
+        return CertificateResult(false, "Failed to generate certificate with seed in memory");
     }
     
     return CertificateResult(true, "", cert);
@@ -427,4 +456,20 @@ DapCertificateInterface::createPublicCertificateFromCertificate(dap_cert_t* sour
     }
     
     return CertificateResult(true, "", newCert);
+} 
+
+std::string DapCertificateInterface::getPublicKeyHash(dap_cert_t* cert)
+{
+    if (!cert) {
+        return std::string();
+    }
+    dap_hash_fast_t hash = {0};
+    if (dap_cert_get_pkey_hash(cert, &hash)) {
+        return std::string();
+    }
+    const char* hashStr = dap_chain_hash_fast_to_str_static(&hash);
+    if (!hashStr) {
+        return std::string();
+    }
+    return std::string(hashStr);
 } 
