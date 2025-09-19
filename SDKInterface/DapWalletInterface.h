@@ -7,6 +7,7 @@
 #include <QMap>
 #include <QMultiMap>
 #include <QJsonObject>
+#include <string>
 
 #include "CellframeNode.h"
 #include "Helpers/CommandKeys.h"
@@ -35,6 +36,12 @@ public:
     static QString getWalletPublicKeyHash(const QString &walletName, const QString &walletPath);
     static QString getWalletPublicKeyStr(const QString &walletName, const QString &walletPath, const QString &format = "hex");
     static QString getPublicKeyHashFromAddress(const QString &address);
+
+    // Returns wallet signature type(s) as comma-separated string
+    static std::string getWalletSigns(const fs::path &file);
+
+    // Returns true if signature type is deprecated
+    static bool isSignDeprecated(const std::string &signature);
 
 protected:
     static QString getFullWalletPath(const QString &path, const QString &walletName);
