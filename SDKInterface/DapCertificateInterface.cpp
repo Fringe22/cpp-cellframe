@@ -460,16 +460,21 @@ DapCertificateInterface::createPublicCertificateFromCertificate(dap_cert_t* sour
 
 std::string DapCertificateInterface::getPublicKeyHash(dap_cert_t* cert)
 {
-    if (!cert) {
+    if(!cert)
+    {
         return std::string();
     }
     dap_hash_fast_t hash = {0};
-    if (dap_cert_get_pkey_hash(cert, &hash)) {
+    if(dap_cert_get_pkey_hash(cert, &hash))
+    {
         return std::string();
     }
-    const char* hashStr = dap_chain_hash_fast_to_str_static(&hash);
-    if (!hashStr) {
+    char* hashStr = dap_chain_hash_fast_to_str_new(&hash);
+    if(!hashStr)
+    {
         return std::string();
     }
-    return std::string(hashStr);
+    std::string result(hashStr);
+    DAP_DELETE(hashStr);
+    return result;
 } 
