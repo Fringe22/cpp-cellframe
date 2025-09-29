@@ -43,16 +43,16 @@ QJsonArray DapWalletInterface::getWalletList(const QStringList& pathList)
         for(const auto &key: pathMap.keys())
         {
             QJsonObject walletObj;
-            walletObj.insert(Dap::JsonKeys::NAME, key);
+            walletObj.insert("name", key);
             std::string parentPath = pathMap[key].parent_path().string();
-            walletObj.insert(Dap::JsonKeys::PATH, QString::fromStdString(parentPath));
+            walletObj.insert("path", QString::fromStdString(parentPath));
             QString status = getWalletStatus(pathMap[key]);
-            if(status == Dap::WalletStatus::INVALID_KEY)
+            if(status == "Invalid")
             {
                 qWarning() << QString("Wallet %1 has a problem. Status: %2").arg(key).arg(status);
                 continue;
             }
-            walletObj.insert(Dap::JsonKeys::STATUS, status);
+            walletObj.insert("status", status);
             walletsArray.append(walletObj);
         }
     }
@@ -72,18 +72,18 @@ QString DapWalletInterface::getWalletStatus(const fs::path &file)
     {
         if(l_wallet->flags & DAP_WALLET$M_FL_ACTIVE)
         {
-            result = Dap::WalletStatus::ACTIVE_KEY;
+            result = "Active";
         }
     }
     else
     {
         if(res == 4 || res == 11)
         {
-            result = Dap::WalletStatus::NON_ACTIVE_KEY;
+            result = "non-Active";
         }
         else if(res != 0)
         {
-            result = Dap::WalletStatus::INVALID_KEY;
+            result = "Invalid";
         }
     }
     dap_chain_wallet_close(l_wallet);

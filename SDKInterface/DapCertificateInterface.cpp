@@ -562,3 +562,27 @@ std::pair<bool, std::vector<uint8_t>> DapCertificateInterface::serializePublicKe
     return keyResult;
 }
 
+// Convenience wrapper for creating signature and returning status+message
+DapCertificateInterface::OperationResult 
+DapCertificateInterface::signData(const std::string& certPath,
+                                  const std::vector<uint8_t>& data,
+                                  std::vector<uint8_t>& signatureOut)
+{
+    if(certPath.empty())
+    {
+        return OperationResult(false, "Certificate path is empty");
+    }
+    if(data.empty())
+    {
+        return OperationResult(false, "Data is empty");
+    }
+
+    auto sig = createSignature(certPath, data);
+    if(!sig.first)
+    {
+        return OperationResult(false, "createSignature failed");
+    }
+    signatureOut = std::move(sig.second);
+    return OperationResult(true, "");
+}
+
