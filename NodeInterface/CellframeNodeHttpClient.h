@@ -2,6 +2,7 @@
 
 #include <string>
 #include <functional>
+#include <atomic>
 #include <QObject>
 #include <QJsonObject>
 #include <QMutex>
@@ -126,7 +127,7 @@ private:
     int m_tempResponseStatus = 0;
     int m_tempErrorCode = 0;
     QString m_tempErrorMsg;
-    QEventLoop* m_tempEventLoop = nullptr;
+    std::atomic<QEventLoop*> m_tempEventLoop{nullptr};
     bool m_tempRequestCompleted = false;
     bool m_tempRequestError = false;
 };
