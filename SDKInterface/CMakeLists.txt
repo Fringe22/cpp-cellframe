@@ -32,7 +32,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
 target_link_libraries(${PROJECT_NAME}
-    PRIVATE
+    PUBLIC
     dap_core
     dap_crypto
     dap_chain_wallet
