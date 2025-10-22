@@ -41,6 +41,35 @@ DapCertificateInterface::createCertificate(const std::string& certName, dap_enc_
     return CertificateResult(true, "", cert);
 }
 
+DapCertificateInterface::CertificateResult 
+DapCertificateInterface::createCertificateWithSeed(const std::string& certName, dap_enc_key_type_t keyType, const std::string& seed)
+{
+    if(!isValidCertificateName(certName))
+    {
+        return CertificateResult(false, "Invalid certificate name provided");
+    }
+    
+    if(keyType == DAP_ENC_KEY_TYPE_INVALID)
+    {
+        return CertificateResult(false, "Invalid key type");
+    }
+    
+    if(seed.empty())
+    {
+        return CertificateResult(false, "Seed cannot be empty");
+    }
+    
+    // Use the SDK function directly to create certificate with seed
+    dap_cert_t* cert = dap_cert_generate_mem_with_seed(certName.c_str(), keyType, seed.c_str(), seed.length());
+    if(!cert)
+    {
+        return CertificateResult(false, "Failed to generate certificate with seed in memory");
+    }
+    
+    return CertificateResult(true, "", cert);
+
+}
+
 DapCertificateInterface::OperationResult 
 DapCertificateInterface::addMetadata(dap_cert_t* cert, const MetadataMap& metadata)
 {

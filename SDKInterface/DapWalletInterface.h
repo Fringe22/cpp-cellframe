@@ -8,12 +8,26 @@
 #include <QMultiMap>
 #include <QJsonObject>
 
-#include "CellframeNode.h"
-#include "Helpers/CommandKeys.h"
 #include "dap_chain_wallet.h"
 #include "DapFs.h"
 
 namespace fs = dap_fs;
+
+// Local constants to replace Dap::JsonKeys dependency
+namespace WalletJsonKeys
+{
+    inline const QString NAME = "name";
+    inline const QString PATH = "path";
+    inline const QString STATUS = "status";
+}
+
+// Local constants to replace Dap::WalletStatus dependency
+namespace WalletStatusValues
+{
+    inline const QString NON_ACTIVE_KEY = "non-Active";
+    inline const QString ACTIVE_KEY = "Active";
+    inline const QString INVALID_KEY = "Invalid";
+}
 
 class DapWalletInterface
 {

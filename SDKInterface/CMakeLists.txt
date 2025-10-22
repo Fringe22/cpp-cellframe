@@ -23,17 +23,22 @@ list(FILTER ALL_HEADERS EXCLUDE REGEX "Test/.*")
 
 target_sources(${PROJECT_NAME} PRIVATE ${ALL_SOURCES} ${ALL_HEADERS})
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) 
+target_include_directories(${PROJECT_NAME} PUBLIC 
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../fs
+) 
+
+# Qt Core is required for Qt container and JSON types used in headers
+find_package(Qt6 REQUIRED COMPONENTS Core)
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
     dap_core
     dap_crypto
-    cellframe-node-interface
-    dap-types
-    cellframe-ui-appservice
-    dap_compose
+    dap_chain_wallet
+    # dap_compose
     z
+    Qt6::Core
 ) 
 
 # Set C++17 standard for this interface

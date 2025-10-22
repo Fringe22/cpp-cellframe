@@ -43,16 +43,16 @@ QJsonArray DapWalletInterface::getWalletList(const QStringList& pathList)
         for(const auto &key: pathMap.keys())
         {
             QJsonObject walletObj;
-            walletObj.insert(Dap::JsonKeys::NAME, key);
+            walletObj.insert(WalletJsonKeys::NAME, key);
             std::string parentPath = pathMap[key].parent_path().string();
-            walletObj.insert(Dap::JsonKeys::PATH, QString::fromStdString(parentPath));
+            walletObj.insert(WalletJsonKeys::PATH, QString::fromStdString(parentPath));
             QString status = getWalletStatus(pathMap[key]);
-            if(status == Dap::WalletStatus::INVALID_KEY)
+            if(status == WalletStatusValues::INVALID_KEY)
             {
                 qWarning() << QString("Wallet %1 has a problem. Status: %2").arg(key).arg(status);
                 continue;
             }
-            walletObj.insert(Dap::JsonKeys::STATUS, status);
+            walletObj.insert(WalletJsonKeys::STATUS, status);
             walletsArray.append(walletObj);
         }
     }
@@ -72,18 +72,18 @@ QString DapWalletInterface::getWalletStatus(const fs::path &file)
     {
         if(l_wallet->flags & DAP_WALLET$M_FL_ACTIVE)
         {
-            result = Dap::WalletStatus::ACTIVE_KEY;
+            result = WalletStatusValues::ACTIVE_KEY;
         }
     }
     else
     {
         if(res == 4 || res == 11)
         {
-            result = Dap::WalletStatus::NON_ACTIVE_KEY;
+            result = WalletStatusValues::NON_ACTIVE_KEY;
         }
         else if(res != 0)
         {
-            result = Dap::WalletStatus::INVALID_KEY;
+            result = WalletStatusValues::INVALID_KEY;
         }
     }
     dap_chain_wallet_close(l_wallet);
@@ -145,7 +145,7 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
         return qMakePair(false, QString("Invalid signature type"));
     }
 
-    if (dap_sign_type_is_depricated(l_sig_type))
+    if (dap_sign_type_is_deprecated(l_sig_type))
     {
         qWarning()<< "Tesla, picnic, bliss algorithms is not supported, please, use another variant: " << dap_sign_get_str_recommended_types();
         return qMakePair(false, QString("Tesla, picnic, bliss algorithms is not supported"));
@@ -176,7 +176,7 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
                 return qMakePair(false, QString("Invalid signature type: %1").arg(sigStr));
             }
             
-            if (dap_sign_type_is_depricated(l_types[l_count_signs]))
+            if (dap_sign_type_is_deprecated(l_types[l_count_signs]))
             {
                 qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
                 return qMakePair(false, QString("Deprecated algorithm not supported: %1").arg(sigStr));
