@@ -7,11 +7,19 @@
 #include <vector>
 #include <ctime>
 
+// Prefer real SDK types when available; provide a safe fallback for consumers
+#if __has_include("dap_enc_key.h")
 #include "dap_enc_key.h"
-
+// Forward declare dap_cert_t for headers that use it as an opaque pointer
+extern "C" { typedef struct dap_cert dap_cert_t; }
+#else
+// Fallback forward declarations when SDK headers are not visible to this TU
 extern "C" {
     typedef struct dap_cert dap_cert_t;
+    typedef struct dap_enc_key dap_enc_key_t;
+    typedef int dap_enc_key_type_t;
 }
+#endif
 
 class DapCertificateInterface
 {
@@ -64,6 +72,23 @@ public:
     
     static CertificateResult createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName);
 
+    static dap_enc_key_t* getPrivateKeyFromCertificate(dap_cert_t* cert);
+    
+    // Digital signature operations  
+    static std::pair<bool, std::vector<uint8_t>> createSignature(dap_cert_t* cert, const std::vector<uint8_t>& data);
+    static std::pair<bool, std::vector<uint8_t>> createSignature(const std::string& certPath, const std::vector<uint8_t>& data);
+    static bool verifySignature(dap_cert_t* cert, const std::vector<uint8_t>& data, const std::vector<uint8_t>& signature);
+    static bool verifySignature(const std::string& certPath, const std::vector<uint8_t>& data, const std::vector<uint8_t>& signature);
+
+    // Convenience method for signing data from certificate path
+    static OperationResult signData(const std::string& certPath,
+                                    const std::vector<uint8_t>& data,
+                                    std::vector<uint8_t>& signatureOut);
+    
+    // Key serialization utilities
+    static std::pair<bool, std::vector<uint8_t>> serializePublicKey(dap_cert_t* cert);
+    static std::pair<bool, std::vector<uint8_t>> serializePublicKey(const std::string& certPath);
+    
 private:
     // New private method: load certificate without adding to SDK registry
     static CertificateResult loadCertificateFromFileWithoutRegistry(const std::string& filePath);
