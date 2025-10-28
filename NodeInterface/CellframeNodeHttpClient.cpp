@@ -1,4 +1,5 @@
 #include "CellframeNodeHttpClient.h"
+#include "SafeHttpClientGuard.h"
 #include <QDebug>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -7,6 +8,7 @@
 #include <QMutex>
 #include <QList>
 #include <QPointer>
+#include <memory>
 
 // Static variables for global shutdown management
 bool CellframeNodeHttpClient::s_shuttingDown = false;
@@ -99,34 +101,59 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
         qWarning() << "CellframeNodeHttpClient: Request data is very large:" << requestData.size() << "bytes";
     }
 
+    // Track connection lifecycle to prevent crashes on timeout races
+    auto connectionGuard = std::make_shared<HttpConnectionGuard>(
+        QString("POST %1:%2%3").arg(host).arg(port).arg(path)
+    );
+    qDebug() << "[SafeHttp] Starting request, connection ID:" << connectionGuard->connectionId();
+
     // Set up event loop to make async request synchronous
     QEventLoop eventLoop;
 
     // Register event loop for potential forced shutdown
     registerActiveEventLoop(&eventLoop);
 
-    // Store references for callbacks
-    m_tempEventLoop = &eventLoop;
+    // Store event loop pointer atomically (SDK callbacks run in different thread)
+    m_tempEventLoop.store(&eventLoop, std::memory_order_release);
     m_tempRequestCompleted = false;
     m_tempRequestError = false;
 
-    // Send POST request
     QPointer<CellframeNodeHttpClient> self(this);
-    client.Post(path, requestData, "application/json", [self](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
-                {
-            if (!self.isNull() && self->m_tempEventLoop) {
-                self->onHttpResponse(data, dataSize, headers, status);
-            } }, [self](int errorCode, const QString &errorMsg)
-                {
-            if (!self.isNull() && self->m_tempEventLoop) {
+    
+    client.Post(path, requestData, "application/json", 
+        [self, connectionGuard](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
+        {
+            // NOTE: Callback runs in SDK worker thread
+            if (!self.isNull() && self->m_tempEventLoop.load(std::memory_order_acquire)) {
+                if (connectionGuard->isSafe()) {
+                    qDebug() << "[SafeHttp] Response received, connection ID:" << connectionGuard->connectionId();
+                    self->onHttpResponse(data, dataSize, headers, status);
+                    connectionGuard->markCompleted();
+                } else {
+                    qWarning() << "[SafeHttp] Ignoring response for already timed-out connection:" 
+                               << connectionGuard->connectionId();
+                }
+            }
+        }, 
+        [self, connectionGuard](int errorCode, const QString &errorMsg)
+        {
+            // NOTE: Callback runs in SDK worker thread
+            if (!self.isNull() && self->m_tempEventLoop.load(std::memory_order_acquire)) {
+                qWarning() << "[SafeHttp] Error on connection ID:" << connectionGuard->connectionId() 
+                           << "Error:" << errorCode << errorMsg;
                 self->onHttpError(errorCode, errorMsg);
-            } });
+                connectionGuard->markCompleted();
+            }
+        });
 
-    // Add timeout to prevent hanging if SDK fails to call callbacks
+    // Timeout protection (reduced from 90s to 45s)
     QTimer timeoutTimer;
     timeoutTimer.setSingleShot(true);
-    timeoutTimer.setInterval(90000); // 90 seconds timeout (longer than dap-sdk 60s read timeout)
-    connect(&timeoutTimer, &QTimer::timeout, this, &CellframeNodeHttpClient::onTimeout);
+    timeoutTimer.setInterval(SAFE_HTTP_TIMEOUT_MS);
+    connect(&timeoutTimer, &QTimer::timeout, this, [this, connectionGuard]() {
+        connectionGuard->markTimedOut();
+        onTimeout();
+    });
     timeoutTimer.start();
 
     // Add shutdown checker timer (checks every 100ms)
@@ -142,8 +169,13 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     timeoutTimer.stop();
     shutdownChecker.stop();
 
-    // Unregister event loop
     unregisterActiveEventLoop(&eventLoop);
+    
+    // Clear event loop pointer before it goes out of scope
+    m_tempEventLoop.store(nullptr, std::memory_order_release);
+
+    qDebug() << "[SafeHttp] Request completed, connection ID:" << connectionGuard->connectionId()
+             << "Active connections:" << SafeHttpClientGuard::instance().activeConnectionCount();
 
     // Enhanced error handling
     if (m_tempRequestError)
@@ -182,6 +214,11 @@ void CellframeNodeHttpClient::forceAbortAllOperations()
 
     // Set global shutdown flag
     s_shuttingDown = true;
+
+    // SAFETY: Force abort all tracked connections
+    qWarning() << "[SafeHttp] Force aborting all operations. Active connections:" 
+               << SafeHttpClientGuard::instance().activeConnectionCount();
+    SafeHttpClientGuard::instance().forceAbortAll();
 
     // Force quit all active event loops
     for (QEventLoop *eventLoop : s_activeEventLoops)
@@ -236,9 +273,12 @@ void CellframeNodeHttpClient::onHttpResponse(const void *data, size_t dataSize, 
         qWarning() << "CellframeNodeHttpClient: Empty response data, status:" << status;
     }
     m_tempRequestCompleted = true;
-    if (m_tempEventLoop)
+    
+    // Thread-safe access (callback may run in SDK worker thread)
+    QEventLoop* loop = m_tempEventLoop.load(std::memory_order_acquire);
+    if (loop)
     {
-        m_tempEventLoop->quit();
+        loop->quit();
     }
 }
 
@@ -249,10 +289,11 @@ void CellframeNodeHttpClient::onHttpError(int errorCode, const QString &errorMsg
     m_tempErrorMsg = errorMsg;
     m_tempRequestError = true;
     m_tempRequestCompleted = true;
-    if (m_tempEventLoop)
+    
+    QEventLoop* loop = m_tempEventLoop.load(std::memory_order_acquire);
+    if (loop)
     {
-        // Use QTimer::singleShot to ensure quit() is called in main thread
-        QTimer::singleShot(0, m_tempEventLoop, &QEventLoop::quit);
+        loop->quit();
     }
 }
 
@@ -260,12 +301,17 @@ void CellframeNodeHttpClient::onTimeout()
 {
     if (!m_tempRequestCompleted)
     {
-        qWarning() << "CellframeNodeHttpClient: Request timeout after 90 seconds";
+        qWarning() << "CellframeNodeHttpClient: Request timeout after" << (SAFE_HTTP_TIMEOUT_MS / 1000) << "seconds";
+        qWarning() << "[SafeHttp] Connection diagnostics:\n" 
+                   << SafeHttpClientGuard::instance().getDiagnostics();
+        
         m_tempRequestError = true;
         m_tempRequestCompleted = true;
-        if (m_tempEventLoop)
+        
+        QEventLoop* loop = m_tempEventLoop.load(std::memory_order_acquire);
+        if (loop)
         {
-            m_tempEventLoop->quit();
+            loop->quit();
         }
     }
 }
@@ -278,9 +324,11 @@ void CellframeNodeHttpClient::onShutdownCheck()
         qWarning() << "CellframeNodeHttpClient: Aborting request due to application shutdown";
         m_tempRequestError = true;
         m_tempRequestCompleted = true;
-        if (m_tempEventLoop)
+        
+        QEventLoop* loop = m_tempEventLoop.load(std::memory_order_acquire);
+        if (loop)
         {
-            m_tempEventLoop->quit();
+            loop->quit();
         }
     }
 }
