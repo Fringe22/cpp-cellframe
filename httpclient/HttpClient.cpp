@@ -59,7 +59,8 @@ void HttpClient::Get(const QString &path,
                      ResponseCallback responseCallback,
                      ErrorCallback errorCallback)
 {
-    Get(path, headers, responseCallback, nullptr, errorCallback);
+    auto emptyProgressCallback = [](const void*, size_t, size_t) {};
+    Get(path, headers, responseCallback, emptyProgressCallback, errorCallback);
 }
 
 void HttpClient::Get(const QString &path,
