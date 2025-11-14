@@ -74,6 +74,27 @@ void HttpClient::Get(const QString &path,
                           responseCallback, progressCallback, errorCallback);
 }
 
+void HttpClient::Head(const QString &path,
+                      ResponseCallback responseCallback,
+                      ErrorCallback errorCallback)
+{
+    qDebug() << "[HEAD_CHECK] HttpClient: Head() called with path:" << path;
+    Head(path, QMap<QString, QString>(), responseCallback, errorCallback);
+}
+
+void HttpClient::Head(const QString &path,
+                      const QMap<QString, QString> &headers,
+                      ResponseCallback responseCallback,
+                      ErrorCallback errorCallback)
+{
+    qDebug() << "[HEAD_CHECK] HttpClient: Head() with headers - Path:" << path 
+             << "Host:" << m_host << "Port:" << m_port;
+    qDebug() << "[HEAD_CHECK] HttpClient: Calling sendRequestThreadSafe with method=HEAD";
+    QString headersStr = headersToString(headers);
+    sendRequestThreadSafe("HEAD", path, nullptr, 0, "text/plain", headersStr,
+                          responseCallback, nullptr, errorCallback);
+}
+
 void HttpClient::downloadFile(const QString &path,
                               const QString &filePath,
                               const QMap<QString, QString> &headers,
