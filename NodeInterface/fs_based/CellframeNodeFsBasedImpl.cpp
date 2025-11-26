@@ -643,7 +643,7 @@ namespace cellframe_node
         else // get canonical path to notify pipe
             node_notification_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / node_notification_addr)).generic_string();
 
-        qDebug()<<"NOTIFICATION CONNECT DATA: " << node_notification_addr << " : " << port;
+        qDebug()<<"NOTIFICATION CONNECT DATA: " << node_notification_addr.c_str() << " : " << port;
 
         if (is_unix_socket)
             return std::shared_ptr<notify::CellframeNotificationChannel>(new notify::NotificationChannelLocalSocketImpl(node_notification_addr));
