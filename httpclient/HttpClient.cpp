@@ -59,7 +59,8 @@ void HttpClient::Get(const QString &path,
                      ResponseCallback responseCallback,
                      ErrorCallback errorCallback)
 {
-    Get(path, headers, responseCallback, nullptr, errorCallback);
+    auto emptyProgressCallback = [](const void*, size_t, size_t) {};
+    Get(path, headers, responseCallback, emptyProgressCallback, errorCallback);
 }
 
 void HttpClient::Get(const QString &path,
@@ -71,6 +72,23 @@ void HttpClient::Get(const QString &path,
     QString headersStr = headersToString(headers);
     sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
                           responseCallback, progressCallback, errorCallback);
+}
+
+void HttpClient::Head(const QString &path,
+                      ResponseCallback responseCallback,
+                      ErrorCallback errorCallback)
+{
+    Head(path, QMap<QString, QString>(), responseCallback, errorCallback);
+}
+
+void HttpClient::Head(const QString &path,
+                      const QMap<QString, QString> &headers,
+                      ResponseCallback responseCallback,
+                      ErrorCallback errorCallback)
+{
+    QString headersStr = headersToString(headers);
+    sendRequestThreadSafe("HEAD", path, nullptr, 0, "text/plain", headersStr,
+                          responseCallback, nullptr, errorCallback);
 }
 
 void HttpClient::downloadFile(const QString &path,
