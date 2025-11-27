@@ -119,9 +119,9 @@ void TestHttpClient::testGetRequest()
 void TestHttpClient::testPostRequest()
 {
     qDebug() << "\n=== Testing POST request to dev.rpc.cellframe.net ===";
-    qDebug() << "Target: dev.rpc.cellframe.net:80 Path: /";
+    qDebug() << "Target: rpc.cellframe.net:80 Path: /";
 
-    HttpClient *client = new HttpClient("dev.rpc.cellframe.net", 80);
+    HttpClient *client = new HttpClient("rpc.cellframe.net", 80);
 
     // Use local event loop
     QEventLoop localLoop;
@@ -161,7 +161,7 @@ void TestHttpClient::testPostRequest()
                              if (respObj.contains("type") && respObj.contains("result"))
                              {
                                  testSuccess = true;
-                                 qDebug() << "POST test PASSED - received valid dev.rpc.cellframe.net response";
+                                 qDebug() << "POST test PASSED - received valid rpc.cellframe.net response";
                              }
                              else
                              {
@@ -195,7 +195,7 @@ void TestHttpClient::testPostRequest()
     delete client;
 
     // Verify test results
-    QVERIFY2(testSuccess, "POST request to dev.rpc.cellframe.net failed");
+    QVERIFY2(testSuccess, "POST request to rpc.cellframe.net failed");
 }
 
 void TestHttpClient::testStreamingRequest()
