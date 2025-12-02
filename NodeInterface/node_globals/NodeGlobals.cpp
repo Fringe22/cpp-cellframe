@@ -5,7 +5,7 @@ namespace DapNodeMode {
 
 NodeMode g_node_mode =  REMOTE;
 std::string g_remote_node_addr = "";
-std::string g_light_node_addr = "dev.rpc.cellframe.net";
+std::string g_light_node_addr = "rpc.cellframe.net";
 
 NodeMode getNodeMode()
 {

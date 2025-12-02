@@ -14,6 +14,7 @@ extern "C" {
 #include "dap_common.h"
 #include "dap_binary_tree.h"
 #include "dap_list.h"
+#include "dap_hash.h"
 }
 
 namespace fs = std::filesystem;
@@ -36,6 +37,34 @@ DapCertificateInterface::createCertificate(const std::string& certName, dap_enc_
     if(!cert)
     {
         return CertificateResult(false, "Failed to generate certificate in memory");
+    }
+    
+    return CertificateResult(true, "", cert);
+}
+
+DapCertificateInterface::CertificateResult 
+DapCertificateInterface::createCertificateWithSeed(const std::string& certName, dap_enc_key_type_t keyType, const std::string& seed)
+{
+    if(!isValidCertificateName(certName))
+    {
+        return CertificateResult(false, "Invalid certificate name provided");
+    }
+    
+    if(keyType == DAP_ENC_KEY_TYPE_INVALID)
+    {
+        return CertificateResult(false, "Invalid key type");
+    }
+    
+    if(seed.empty())
+    {
+        return CertificateResult(false, "Seed cannot be empty");
+    }
+    
+    // Use the SDK function directly to create certificate with seed
+    dap_cert_t* cert = dap_cert_generate_mem_with_seed(certName.c_str(), keyType, seed.c_str(), seed.length());
+    if(!cert)
+    {
+        return CertificateResult(false, "Failed to generate certificate with seed in memory");
     }
     
     return CertificateResult(true, "", cert);
@@ -427,4 +456,80 @@ DapCertificateInterface::createPublicCertificateFromCertificate(dap_cert_t* sour
     }
     
     return CertificateResult(true, "", newCert);
+} 
+
+std::string DapCertificateInterface::getPublicKeyHash(dap_cert_t* cert)
+{
+    if(!cert)
+    {
+        return std::string();
+    }
+    dap_hash_fast_t hash = {0};
+    if(dap_cert_get_pkey_hash(cert, &hash))
+    {
+        return std::string();
+    }
+    char* hashStr = dap_chain_hash_fast_to_str_new(&hash);
+    if(!hashStr)
+    {
+        return std::string();
+    }
+    std::string result(hashStr);
+    DAP_DELETE(hashStr);
+    return result;
+}
+
+std::map<std::string, std::string> DapCertificateInterface::getMetadata(dap_cert_t* cert)
+{
+    std::map<std::string, std::string> metadata;
+    
+    if(!cert || !cert->metadata)
+    {
+        return metadata;
+    }
+    
+    dap_list_t* metaList = dap_binary_tree_inorder_list(cert->metadata);
+    if(!metaList)
+    {
+        return metadata;
+    }
+    
+    dap_list_t* metaListItem = dap_list_first(metaList);
+    while(metaListItem)
+    {
+        dap_cert_metadata_t* metaItem = (dap_cert_metadata_t*)metaListItem->data;
+        if(metaItem && metaItem->key)
+        {
+            std::string key(metaItem->key);
+            std::string value;
+            
+            switch(metaItem->type)
+            {
+                case DAP_CERT_META_STRING:
+                    value = std::string((char*)metaItem->value, metaItem->length);
+                    break;
+                case DAP_CERT_META_BOOL:
+                    value = *((bool*)metaItem->value) ? "true" : "false";
+                    break;
+                case DAP_CERT_META_INT:
+                    value = std::to_string(*((int*)metaItem->value));
+                    break;
+                case DAP_CERT_META_DATETIME:
+                    value = std::to_string(*((time_t*)metaItem->value));
+                    break;
+                case DAP_CERT_META_DATETIME_PERIOD:
+                    value = std::to_string(*((time_t*)metaItem->value));
+                    break;
+                default:
+                    value = "[binary data]";
+                    break;
+            }
+            
+            metadata[key] = value;
+        }
+        metaListItem = metaListItem->next;
+    }
+    
+    dap_list_free(metaList);
+    return metadata;
 } 
