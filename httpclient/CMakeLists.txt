@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.10)
 project(httpclient)
 
 set(CMAKE_AUTOMOC ON)
-set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 # Find dependencies
@@ -19,6 +18,12 @@ set(HEADERS
 
 # Create library
 add_library(${PROJECT_NAME} STATIC ${SOURCES} ${HEADERS})
+
+# Set C++ standard for this target only (not globally)
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+)
 
 # Get dap-sdk directories
 add_definitions(-DDAP_SDK_USED)
