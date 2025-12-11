@@ -113,6 +113,28 @@ public:
              ErrorCallback errorCallback = nullptr);
 
     /**
+     * @brief HEAD request (simple version) - fetches only headers
+     * @param path Request path
+     * @param responseCallback Response callback function
+     * @param errorCallback Error callback function
+     */
+    void Head(const QString &path,
+              ResponseCallback responseCallback,
+              ErrorCallback errorCallback = nullptr);
+
+    /**
+     * @brief HEAD request with custom headers - fetches only headers
+     * @param path Request path
+     * @param headers Request headers
+     * @param responseCallback Response callback function
+     * @param errorCallback Error callback function
+     */
+    void Head(const QString &path,
+              const QMap<QString, QString> &headers,
+              ResponseCallback responseCallback,
+              ErrorCallback errorCallback = nullptr);
+
+    /**
      * @brief Download file with streaming support
      * @param path Request path
      * @param filePath Local file path to save

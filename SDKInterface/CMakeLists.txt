@@ -33,10 +33,13 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 
 target_link_libraries(${PROJECT_NAME}
     PUBLIC
+    cellframe-node-interface
+    dap-wallet-helpers
+    PRIVATE
     dap_core
     dap_crypto
-    dap_chain_wallet
-    # dap_compose
+    dap-types
+    dap_compose
     z
     Qt6::Core
 ) 

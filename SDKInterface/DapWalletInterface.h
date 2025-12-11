@@ -9,6 +9,8 @@
 #include <QJsonObject>
 #include <string>
 
+// #include "CellframeNode.h"
+// #include "CommandKeys.h"
 #include "dap_chain_wallet.h"
 #include "DapFs.h"
 
