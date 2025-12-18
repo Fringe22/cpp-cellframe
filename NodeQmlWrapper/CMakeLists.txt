@@ -24,3 +24,5 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
     cellframe-node-interface
     dap-node-globals
 )
+
+
