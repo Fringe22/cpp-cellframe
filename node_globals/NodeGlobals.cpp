@@ -1,11 +1,13 @@
 #include "NodeGlobals.h"
 #include "Helpers/CommandKeys.h"
+#include <QDebug>
 
 namespace DapNodeMode {
 
-NodeMode g_node_mode =  REMOTE;
+NodeMode g_node_mode = REMOTE;
 std::string g_remote_node_addr = "";
 std::string g_light_node_addr = "rpc.cellframe.net";
+ReadinessState g_readiness_state = ReadinessState::NotInitialized;
 
 NodeMode getNodeMode()
 {
@@ -89,6 +91,25 @@ void setRPCAddressLight(std::string address)
 void setRPCAddressRemote(std::string address)
 {
     g_remote_node_addr = address;
+}
+
+// Readiness state management
+ReadinessState getReadinessState()
+{
+    return g_readiness_state;
+}
+
+void setReadinessState(ReadinessState state)
+{
+    qInfo() << "[NodeGlobals] Readiness state changed:" 
+            << (state == ReadinessState::NotInitialized ? "NotInitialized" :
+                state == ReadinessState::Configuring ? "Configuring" : "Ready");
+    g_readiness_state = state;
+}
+
+bool isReady()
+{
+    return g_readiness_state == ReadinessState::Ready;
 }
 
 }
