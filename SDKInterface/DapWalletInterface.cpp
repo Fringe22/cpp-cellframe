@@ -277,6 +277,7 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
     if(l_wallet)
     {
         qInfo() << "Wallet " << walletName << " has been created.";
+        dap_chain_wallet_close(l_wallet);
         return qMakePair(true, walletName);
     }
 
