@@ -7,6 +7,9 @@
 #include <QMap>
 #include <QMultiMap>
 #include <QJsonObject>
+#include <QDir>
+#include <QFile>
+#include <QRegularExpression>
 #include <string>
 
 #include "CellframeNode.h"
@@ -42,6 +45,9 @@ public:
 
     // Returns true if signature type is deprecated
     static bool isSignDeprecated(const std::string &signature);
+
+    // Delete wallet: closes via SDK first, then removes files
+    static bool deleteWallet(const QString &walletPath, const QString &walletName);
 
 protected:
     static QString getFullWalletPath(const QString &path, const QString &walletName);

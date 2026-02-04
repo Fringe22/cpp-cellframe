@@ -661,3 +661,74 @@ bool DapWalletInterface::isSignDeprecated(const std::string &signature)
     dap_sign_type_t sig = dap_sign_type_from_str(signature.c_str());
     return dap_sign_type_is_deprecated(sig);
 }
+
+bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &walletName)
+{
+    if(walletPath.isEmpty() || walletName.isEmpty())
+    {
+        qWarning() << "[deleteWallet] Invalid parameters: walletPath or walletName is empty";
+        return false;
+    }
+
+    // Close wallet via SDK first (if it's open)
+    std::string stdWalletName = walletName.toStdString();
+    std::string stdWalletPath = walletPath.toStdString();
+    const char *s_wallet_name = stdWalletName.c_str();
+    const char *s_wallet_path = stdWalletPath.c_str();
+
+    unsigned int res = 0;
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(s_wallet_name, s_wallet_path, &res);
+    if(l_wallet)
+    {
+        qInfo() << "[deleteWallet] Closing wallet" << walletName << "via SDK before deletion";
+        dap_chain_wallet_close(l_wallet);
+    }
+    else
+    {
+        qDebug() << "[deleteWallet] Wallet" << walletName << "is not open or password protected (code:" << res << "), proceeding with file deletion";
+    }
+
+    // Prepare list of files to remove
+    QDir directory(walletPath);
+    if(!directory.exists())
+    {
+        qWarning() << "[deleteWallet] Directory not found:" << walletPath;
+        return false;
+    }
+
+    QStringList filesForRemove;
+    QString walletFile = QString("%1/%2.dwallet").arg(walletPath, walletName);
+    filesForRemove.append(walletFile);
+
+    // Find backup files matching pattern: {walletName}_*.backup
+    QStringList files = directory.entryList(QDir::Files);
+    QRegularExpression regex(QString("^%1_\\d*\\.backup$").arg(QRegularExpression::escape(walletName)));
+    for(const auto &fileName : std::as_const(files))
+    {
+        QRegularExpressionMatch match = regex.match(fileName);
+        if(match.hasMatch())
+        {
+            filesForRemove.append(QString("%1/%2").arg(walletPath, fileName));
+        }
+    }
+
+    // Remove all files
+    int successCount = 0;
+    for(const auto &filePath : std::as_const(filesForRemove))
+    {
+        QFile file(filePath);
+        if(file.remove())
+        {
+            qInfo() << "[deleteWallet] Removed file:" << filePath;
+            ++successCount;
+        }
+        else
+        {
+            qWarning() << "[deleteWallet] Error removing file:" << filePath << file.errorString();
+        }
+    }
+
+    bool allRemoved = (successCount == filesForRemove.count());
+    qInfo() << "[deleteWallet] Wallet" << walletName << "deletion result:" << successCount << "/" << filesForRemove.count() << "files removed";
+    return allRemoved;
+}
