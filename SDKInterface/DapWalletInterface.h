@@ -7,9 +7,6 @@
 #include <QMap>
 #include <QMultiMap>
 #include <QJsonObject>
-#include <QDir>
-#include <QFile>
-#include <QRegularExpression>
 #include <string>
 
 #include "CellframeNode.h"
