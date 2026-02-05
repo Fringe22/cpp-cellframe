@@ -594,6 +594,27 @@ QString DapWalletInterface::getPublicKeyHashFromAddress(const QString &address)
     return result;
 }
 
+std::string DapWalletInterface::getNetworkIdFromAddress(const std::string &address)
+{
+    const char *l_addr_str = address.c_str();
+
+    dap_chain_addr_t *l_addr = dap_chain_addr_from_str(l_addr_str);
+    if(!l_addr)
+    {
+        return std::string();
+    }
+
+    dap_chain_net_id_t l_net_id = l_addr->net_id;
+
+    // Convert to hex string with 0x prefix
+    char buf[32];
+    snprintf(buf, sizeof(buf), "0x%016llX", (unsigned long long)l_net_id.uint64);
+
+    DAP_DELETE(l_addr);
+
+    return std::string(buf);
+}
+
 std::string DapWalletInterface::getWalletSigns(const fs::path &file)
 {
     std::string result;

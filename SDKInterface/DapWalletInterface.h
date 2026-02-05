@@ -53,6 +53,9 @@ public:
     static QString getWalletPublicKeyStr(const QString &walletName, const QString &walletPath, const QString &format = "hex");
     static QString getPublicKeyHashFromAddress(const QString &address);
 
+    // Get network ID from wallet address (STL only, no Qt)
+    static std::string getNetworkIdFromAddress(const std::string &address);
+
     // Returns wallet signature type(s) as comma-separated string
     static std::string getWalletSigns(const fs::path &file);
 
