@@ -2,8 +2,7 @@
 #include "dap_sign.h"
 #include <cerrno>
 #include <cstring>
-#include <QFileInfo>
-#include <QDir>
+#include <unistd.h>
 
 const QMap<QString, uint64_t> DapWalletInterface::NETWORKS_ID = {{QString("Backbone"), 0x0404202200000000}, {QString("KelVPN"), 0x1807202300000000}, {QString("mileena"), 0x000000000000cccc}, {QString("raiden"), 0x000000000000bbbb}, {QString("riemann"), 0x000000000000dddd}, {QString("subzero"), 0x000000000000acca}};
 
@@ -168,18 +167,16 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
 
     // Check wallet directory accessibility before attempting creation
     {
-        QDir walletDir(walletPath);
-        if(!walletDir.exists())
+        if(!fs::exists(std_string_walletPath) || !fs::is_directory(std_string_walletPath))
         {
             qWarning() << "Wallet directory does not exist: " << walletPath;
-            return qMakePair(false, QObject::tr("The wallet directory was not found at path: %1. "
+            return qMakePair(false, QString("The wallet directory was not found at path: %1. "
                 "Verify the application is installed correctly or check the configuration.").arg(walletPath));
         }
-        QFileInfo walletDirInfo(walletPath);
-        if(!walletDirInfo.isWritable())
+        if(access(s_wallet_path, W_OK) != 0)
         {
             qWarning() << "No write permission for wallet directory: " << walletPath;
-            return qMakePair(false, QObject::tr("Permission denied: unable to write to the wallet directory %1. "
+            return qMakePair(false, QString("Permission denied: unable to write to the wallet directory %1. "
                 "Check the directory permissions or run the application with appropriate access rights.").arg(walletPath));
         }
     }
@@ -305,25 +302,23 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
     // Provide specific error messages based on failure reason
     {
         int savedErrno = errno;
-        QDir walletDir(walletPath);
-        if(!walletDir.exists())
+        if(!fs::exists(std_string_walletPath) || !fs::is_directory(std_string_walletPath))
         {
             qWarning() << "Failed to create wallet: directory does not exist: " << walletPath;
-            return qMakePair(false, QObject::tr("The wallet directory was not found at path: %1. "
+            return qMakePair(false, QString("The wallet directory was not found at path: %1. "
                 "Verify the application is installed correctly or check the configuration.").arg(walletPath));
         }
-        QFileInfo walletDirInfo(walletPath);
-        if(!walletDirInfo.isWritable())
+        if(access(s_wallet_path, W_OK) != 0)
         {
             qWarning() << "Failed to create wallet: no write permission for directory: " << walletPath;
-            return qMakePair(false, QObject::tr("Permission denied: unable to write to the wallet directory %1. "
+            return qMakePair(false, QString("Permission denied: unable to write to the wallet directory %1. "
                 "Check the directory permissions or run the application with appropriate access rights.").arg(walletPath));
         }
         if(savedErrno != 0)
         {
-            QString errMsg = QString::fromUtf8(strerror(savedErrno));
+            QString errMsg = QString(strerror(savedErrno));
             qWarning() << "Failed to create wallet " << walletName << ": " << errMsg;
-            return qMakePair(false, QObject::tr("Failed to create wallet: %1").arg(errMsg));
+            return qMakePair(false, QString("Failed to create wallet: %1").arg(errMsg));
         }
     }
 
