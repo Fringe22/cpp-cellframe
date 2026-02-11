@@ -1,6 +1,12 @@
 #include "DapWalletInterface.h"
 #include "dap_sign.h"
-#include <regex>
+
+extern "C" {
+#include "dap_common.h"
+}
+
+#undef LOG_TAG
+#define LOG_TAG "DapWalletInterface"
 
 const QMap<QString, uint64_t> DapWalletInterface::NETWORKS_ID = {{QString("Backbone"), 0x0404202200000000}, {QString("KelVPN"), 0x1807202300000000}, {QString("mileena"), 0x000000000000cccc}, {QString("raiden"), 0x000000000000bbbb}, {QString("riemann"), 0x000000000000dddd}, {QString("subzero"), 0x000000000000acca}};
 
@@ -663,6 +669,23 @@ bool DapWalletInterface::isSignDeprecated(const std::string &signature)
     return dap_sign_type_is_deprecated(sig);
 }
 
+bool DapWalletInterface::removeFileIfExists(const fs::path &filePath)
+{
+    std::error_code ec;
+    if(!fs::exists(filePath, ec))
+    {
+        log_it(L_DEBUG, "File not found (skipping): %s", filePath.c_str());
+        return true;
+    }
+    if(fs::remove(filePath, ec))
+    {
+        log_it(L_INFO, "Removed: %s", filePath.c_str());
+        return true;
+    }
+    log_it(L_WARNING, "Failed to remove: %s, error: %s", filePath.c_str(), ec.message().c_str());
+    return false;
+}
+
 bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &walletName)
 {
     if(walletPath.isEmpty() || walletName.isEmpty())
@@ -695,58 +718,29 @@ bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &
         return false;
     }
 
-    // Prepare list of files to remove
-    std::vector<fs::path> filesForRemove;
-
-    // Main wallet file
+    // Remove the main wallet file: {path}/{name}.dwallet
     fs::path walletFile = dirPath / (stdWalletName + ".dwallet");
-    filesForRemove.push_back(walletFile);
+    bool success = removeFileIfExists(walletFile);
 
-    // Find backup files matching pattern: {walletName}_*.backup
-    // Escape special regex characters in wallet name
-    std::string escapedName;
-    for(char c : stdWalletName)
-    {
-        if(c == '.' || c == '^' || c == '$' || c == '|' || c == '(' || c == ')' ||
-           c == '[' || c == ']' || c == '{' || c == '}' || c == '*' || c == '+' ||
-           c == '?' || c == '\\')
-        {
-            escapedName += '\\';
-        }
-        escapedName += c;
-    }
-    std::regex backupRegex("^" + escapedName + "_\\d+\\.backup$");
+    // Remove backup files created by SDK: {path}/{name}_{timestamp}.backup
+    // (see dap_chain_wallet_save — the backup name format is "{name}_{012lu}.backup")
+    const std::string backupPrefix = stdWalletName + "_";
+    const std::string backupSuffix = ".backup";
 
     for(const auto &entry : fs::directory_iterator(dirPath))
     {
-        if(fs::is_regular_file(entry.status()))
+        if(!fs::is_regular_file(entry.status()))
+            continue;
+
+        const std::string fileName = entry.path().filename().string();
+        if(fileName.size() >= backupPrefix.size() + backupSuffix.size()
+           && fileName.compare(0, backupPrefix.size(), backupPrefix) == 0
+           && fileName.compare(fileName.size() - backupSuffix.size(), backupSuffix.size(), backupSuffix) == 0)
         {
-            std::string fileName = entry.path().filename().string();
-            if(std::regex_match(fileName, backupRegex))
-            {
-                filesForRemove.push_back(entry.path());
-            }
+            if(!removeFileIfExists(entry.path()))
+                success = false;
         }
     }
 
-    // Remove all files
-    int successCount = 0;
-    std::error_code ec;
-    for(const auto &filePath : filesForRemove)
-    {
-        if(fs::remove(filePath, ec))
-        {
-            qInfo() << "[deleteWallet] Removed file:" << QString::fromStdString(filePath.string());
-            ++successCount;
-        }
-        else
-        {
-            qWarning() << "[deleteWallet] Error removing file:" << QString::fromStdString(filePath.string())
-                       << "Error:" << QString::fromStdString(ec.message());
-        }
-    }
-
-    bool allRemoved = (successCount == static_cast<int>(filesForRemove.size()));
-    qInfo() << "[deleteWallet] Wallet" << walletName << "deletion result:" << successCount << "/" << filesForRemove.size() << "files removed";
-    return allRemoved;
+    return success;
 }
