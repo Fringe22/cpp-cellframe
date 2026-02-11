@@ -722,25 +722,5 @@ bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &
     fs::path walletFile = dirPath / (stdWalletName + ".dwallet");
     bool success = removeFileIfExists(walletFile);
 
-    // Remove backup files created by SDK: {path}/{name}_{timestamp}.backup
-    // (see dap_chain_wallet_save — the backup name format is "{name}_{012lu}.backup")
-    const std::string backupPrefix = stdWalletName + "_";
-    const std::string backupSuffix = ".backup";
-
-    for(const auto &entry : fs::directory_iterator(dirPath))
-    {
-        if(!fs::is_regular_file(entry.status()))
-            continue;
-
-        const std::string fileName = entry.path().filename().string();
-        if(fileName.size() >= backupPrefix.size() + backupSuffix.size()
-           && fileName.compare(0, backupPrefix.size(), backupPrefix) == 0
-           && fileName.compare(fileName.size() - backupSuffix.size(), backupSuffix.size(), backupSuffix) == 0)
-        {
-            if(!removeFileIfExists(entry.path()))
-                success = false;
-        }
-    }
-
     return success;
 }
