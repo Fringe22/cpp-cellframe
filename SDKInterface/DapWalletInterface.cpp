@@ -158,8 +158,11 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
 
     if(dap_sign_type_is_deprecated(l_sig_type))
     {
-        qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant: " << dap_sign_get_str_recommended_types();
-        return qMakePair(false, QString("Tesla, picnic, bliss algorithms is not supported"));
+        if(std_string_hash.empty())
+        {
+            qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant: " << dap_sign_get_str_recommended_types();
+            return qMakePair(false, QString("Tesla, picnic, bliss algorithms is not supported"));
+        }
     }
 
     // Check if this is a multi-signature request
@@ -189,8 +192,11 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
 
             if(dap_sign_type_is_deprecated(l_types[l_count_signs]))
             {
-                qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
-                return qMakePair(false, QString("Deprecated algorithm not supported: %1").arg(sigStr));
+                if(std_string_hash.empty())
+                {
+                    qWarning() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
+                    return qMakePair(false, QString("Deprecated algorithm not supported: %1").arg(sigStr));
+                }
             }
 
             l_count_signs++;
