@@ -15,6 +15,7 @@ extern "C" {
 #include "dap_binary_tree.h"
 #include "dap_list.h"
 #include "dap_hash.h"
+#include "dap_sign.h"
 }
 
 namespace fs = std::filesystem;
@@ -532,4 +533,47 @@ std::map<std::string, std::string> DapCertificateInterface::getMetadata(dap_cert
     
     dap_list_free(metaList);
     return metadata;
-} 
+}
+
+bool DapCertificateInterface::verifySignature(const uint8_t* a_signBytes, size_t a_signSize,
+                                              const void* a_data, size_t a_dataSize,
+                                              const std::string& a_expectedPKeyHash)
+{
+    if(!a_signBytes || a_signSize < sizeof(dap_sign_t) || !a_data || !a_dataSize || a_expectedPKeyHash.empty())
+    {
+        return false;
+    }
+    
+    // Validate sign structure size
+    dap_sign_t* l_sign = (dap_sign_t*)a_signBytes;
+    if(dap_sign_verify_size(l_sign, a_signSize))
+    {
+        return false;
+    }
+    
+    // Verify cryptographic signature
+    int l_verifyResult = dap_sign_verify(l_sign, a_data, a_dataSize);
+    if(l_verifyResult != 0)
+    {
+        return false;
+    }
+    
+    // Extract public key hash from signature and compare with expected
+    dap_chain_hash_fast_t l_pkeyHash = {0};
+    if(!dap_sign_get_pkey_hash(l_sign, &l_pkeyHash))
+    {
+        return false;
+    }
+    
+    // Convert hash to string for comparison
+    char* l_hashStr = dap_chain_hash_fast_to_str_new(&l_pkeyHash);
+    if(!l_hashStr)
+    {
+        return false;
+    }
+    
+    bool l_result = (a_expectedPKeyHash == l_hashStr);
+    DAP_DELETE(l_hashStr);
+    
+    return l_result;
+}
