@@ -2,30 +2,29 @@
 
 #include "dap_chain_common.h"
 #include <iostream>
-#include <QString>
-#include <QRegularExpression>
+#include <string>
+#include <regex>
 
-//#define IS_DEBUG_COIN
-
-namespace Dap {
+namespace Dap
+{
     class Coin
     {
     public:
         Coin();
         Coin(const uint256_t& other);
-        Coin(const QString& str);
+        Coin(const std::string& str);
         Coin(const Coin& other);
 
         Coin operator=(const Coin& other);
-        Coin operator=(const QString& str);
+        Coin operator=(const std::string& str);
         Coin operator=(const double& dec_val);
         Coin operator=(const int other);
 
         Coin operator+(const Coin& other) const;
         Coin operator-(const Coin& other) const;
-        Coin operator *(const Coin& other) const;
+        Coin operator*(const Coin& other) const;
         Coin operator/(const Coin& other) const;
-        Coin operator *(const int int_val) const;
+        Coin operator*(const int int_val) const;
         Coin operator/(const int int_val) const;
         Coin operator+=(const Coin& other);
 
@@ -36,21 +35,22 @@ namespace Dap {
         bool operator>(const Coin& other) const;
         bool operator<(const Coin& other) const;
 
-        void fromDatoshi(const QString& datoshi);
+        void fromDatoshi(const std::string& datoshi);
 
-        QString toCoinsString() const;
-        QString toDatoshiString() const;
+        std::string toCoinsString() const;
+        std::string toDatoshiString() const;
 
         uint256_t getUInt256() const { return m_value; }
+
     private:
-        bool isValid(const QString& str) const;
+        bool isValid(const std::string& str) const;
+
     private:
         uint256_t m_value;
 
-        const QRegularExpression REGULAR_VALID_VALUE = QRegularExpression(R"((?=.*[0-9])(?:\d+|\d*\.\d+)$)");
-        const QRegularExpression REGULAR_VALID_DATOSHI_VALUE = QRegularExpression(R"(^[1-9][0-9]*$)");
+        static const std::regex REGULAR_VALID_VALUE;
+        static const std::regex REGULAR_VALID_DATOSHI_VALUE;
     };
 
     std::ostream& operator<<(std::ostream& os, const Coin& v);
-
 }

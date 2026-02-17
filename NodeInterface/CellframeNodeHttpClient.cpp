@@ -88,7 +88,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     }
 
     // Create HTTP client
-    HttpClient client(host, port);
+    HttpClient client(host.toStdString(), port);
 
     // Convert QJsonObject to QByteArray
     QByteArray requestData = QJsonDocument(jsonObject).toJson();
@@ -112,15 +112,21 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
 
     // Send POST request
     QPointer<CellframeNodeHttpClient> self(this);
-    client.Post(path, requestData, "application/json", [self](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
-                {
-            if (!self.isNull() && self->m_tempEventLoop) {
+    client.Post(path.toStdString(), requestData.constData(), requestData.size(), "application/json",
+        [self](const void *data, size_t dataSize, const std::map<std::string, std::string> &headers, int status)
+        {
+            if(!self.isNull() && self->m_tempEventLoop)
+            {
                 self->onHttpResponse(data, dataSize, headers, status);
-            } }, [self](int errorCode, const QString &errorMsg)
-                {
-            if (!self.isNull() && self->m_tempEventLoop) {
+            }
+        },
+        [self](int errorCode, const std::string &errorMsg)
+        {
+            if(!self.isNull() && self->m_tempEventLoop)
+            {
                 self->onHttpError(errorCode, errorMsg);
-            } });
+            }
+        });
 
     // Add timeout to prevent hanging if SDK fails to call callbacks
     QTimer timeoutTimer;
@@ -223,7 +229,7 @@ void CellframeNodeHttpClient::setShutdownChecker(std::function<bool()> checker)
     s_externalShutdownChecker = checker;
 }
 
-void CellframeNodeHttpClient::onHttpResponse(const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
+void CellframeNodeHttpClient::onHttpResponse(const void *data, size_t dataSize, const std::map<std::string, std::string> &headers, int status)
 {
     Q_UNUSED(headers)
     m_tempResponseStatus = status;
@@ -242,11 +248,11 @@ void CellframeNodeHttpClient::onHttpResponse(const void *data, size_t dataSize, 
     }
 }
 
-void CellframeNodeHttpClient::onHttpError(int errorCode, const QString &errorMsg)
+void CellframeNodeHttpClient::onHttpError(int errorCode, const std::string &errorMsg)
 {
-    qWarning() << "CellframeNodeHttpClient: HTTP error:" << errorCode << errorMsg;
+    qWarning() << "CellframeNodeHttpClient: HTTP error:" << errorCode << QString::fromStdString(errorMsg);
     m_tempErrorCode = errorCode;
-    m_tempErrorMsg = errorMsg;
+    m_tempErrorMsg = QString::fromStdString(errorMsg);
     m_tempRequestError = true;
     m_tempRequestCompleted = true;
     if (m_tempEventLoop)

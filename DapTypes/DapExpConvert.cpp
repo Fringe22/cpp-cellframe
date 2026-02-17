@@ -1,100 +1,118 @@
 #include "DapExpConvert.h"
-#include <QRegularExpression>
-#include <QString>
-#include <QRegularExpression>
-#include "../DapTypes/DapCoin.h"
+#include "DapCoin.h"
+#include <algorithm>
+#include <cstdio>
 
-DapExpConvert::DapExpConvert(QObject *parent) : QObject(parent)
+bool DapExpConvert::isExp(const std::string& str)
 {
+    auto ePos = str.find('e');
+    if(ePos == std::string::npos)
+        return false;
 
-}
+    // Ensure only one 'e'
+    if(str.find('e', ePos + 1) != std::string::npos)
+        return false;
 
-bool DapExpConvert::isExp(const QString& str)
-{
-    QStringList eSplit = str.split('e');
-    if(eSplit.count() != 2) return false;
+    std::string mantissa = str.substr(0, ePos);
+    std::string exponent = str.substr(ePos + 1);
 
-    QString mantissa = eSplit[0];
-    QString exponent = eSplit[1];
+    // Check exponent: must start with '+' or '-' followed by digits
+    if(exponent.empty())
+        return false;
 
-    // check exponent
-    QChar digit = exponent[0];
-    QString expSize = exponent.mid(1);
+    char digit = exponent[0];
+    std::string expSize = exponent.substr(1);
 
-    if(!(digit == '+' || digit == '-')) return false;
-    if(!containsOnlyDigits(expSize)) return false;
+    if(!(digit == '+' || digit == '-'))
+        return false;
+    if(!containsOnlyDigits(expSize))
+        return false;
 
-    // check mantissa
-    if(mantissa.indexOf('.') < 0)
+    // Check mantissa
+    auto dotPos = mantissa.find('.');
+    if(dotPos == std::string::npos)
     {
-        if(!containsOnlyDigits(mantissa)) return false;
+        if(!containsOnlyDigits(mantissa))
+            return false;
     }
     else
     {
-        QStringList dotSplit = mantissa.split('.');
-        if(dotSplit.count() > 2) return false;
-        if(!containsOnlyDigits(mantissa.remove('.'))) return false;
+        // Remove dot and check remaining chars are all digits
+        std::string withoutDot = mantissa;
+        withoutDot.erase(dotPos, 1);
+        // Ensure no second dot
+        if(withoutDot.find('.') != std::string::npos)
+            return false;
+        if(!containsOnlyDigits(withoutDot))
+            return false;
     }
     return true;
 }
 
-bool DapExpConvert::isDatoshi(const QString &str)
+bool DapExpConvert::isDatoshi(const std::string &str)
 {
-    const QRegularExpression regular = QRegularExpression(R"(^[1-9][0-9]*$)");
-    return str.contains(regular);
+    if(str.empty() || str[0] == '0')
+        return false;
+    return containsOnlyDigits(str);
 }
 
-QString DapExpConvert::expToFixed(const QString& src)
+std::string DapExpConvert::expToFixed(const std::string& src)
 {
-    if(!isExp(src)) return src;
+    if(!isExp(src))
+        return src;
 
-    // Find matissa & exponent
-    QStringList eSplit = src.split('e');
-
-    QString mantissa = eSplit[0];
-    QString exponent = eSplit[1];
+    // Find mantissa & exponent
+    auto ePos = src.find('e');
+    std::string mantissa = src.substr(0, ePos);
+    std::string exponent = src.substr(ePos + 1);
 
     int sign = exponent[0] == '+' ? +1 : exponent[0] == '-' ? -1 : 0;
-    int expSize = exponent.mid(1).toInt();
+    int expSize = std::stoi(exponent.substr(1));
 
     int dotLeftCount;
     int dotRightCount = 0;
-    if(mantissa.indexOf('.') < 0)
+    auto dotPos = mantissa.find('.');
+    if(dotPos == std::string::npos)
     {
-        dotLeftCount = mantissa.length();
+        dotLeftCount = static_cast<int>(mantissa.length());
     }
     else
     {
-        QStringList dotSplit = mantissa.split('.');
-        dotLeftCount = dotSplit[0].length();
-        dotRightCount = dotSplit[1].length();
+        dotLeftCount = static_cast<int>(dotPos);
+        dotRightCount = static_cast<int>(mantissa.length()) - dotLeftCount - 1;
     }
 
-    // Generate result
-    QString result = mantissa;
+    // Generate result: remove dot first
+    std::string result = mantissa;
+    auto rDotPos = result.find('.');
+    if(rDotPos != std::string::npos)
+    {
+        result.erase(rDotPos, 1);
+    }
+
     if(sign > 0)
     {
-        result = result.remove('.');
         if(dotRightCount > expSize)
         {
-            result.insert(dotLeftCount + expSize, '.');
+            result.insert(dotLeftCount + expSize, 1, '.');
         }
         else
         {
-            for(int i = 0; i < expSize - dotRightCount; i++) result.append('0');
-            result = result + ".0";
+            for(int i = 0; i < expSize - dotRightCount; i++)
+                result += '0';
+            result += ".0";
         }
     }
     else
     {
-        result = result.remove('.');
         if(dotLeftCount > expSize)
         {
-            result.insert(dotLeftCount - expSize, '.');
+            result.insert(dotLeftCount - expSize, 1, '.');
         }
         else
         {
-            for(int i = 0; i < expSize - dotLeftCount; i++) result.insert(0, '0');
+            for(int i = 0; i < expSize - dotLeftCount; i++)
+                result.insert(0, 1, '0');
             result.insert(0, "0.");
         }
     }
@@ -102,91 +120,100 @@ QString DapExpConvert::expToFixed(const QString& src)
     result = removeNulls(result);
     result = setLimitSymbols(result, 18);
 
-    //qDebug() << "expToFixed() Source:" << src << "  Result:" << result;
-
     return result;
 }
 
-QString DapExpConvert::datoshiToCoins(const QString& datoshi)
+std::string DapExpConvert::datoshiToCoins(const std::string& datoshi)
 {
     Dap::Coin result;
     result.fromDatoshi(datoshi);
     return result.toCoinsString();
 }
 
-QString DapExpConvert::coinsToDatoshi(const QString& coins)
+std::string DapExpConvert::coinsToDatoshi(const std::string& coins)
 {
     const int exponent = 18;
 
-    QString src = DapExpConvert::expToFixed(coins);
+    std::string src = DapExpConvert::expToFixed(coins);
 
-    QStringList dotSplit = src.split('.');
-    int dotLeftCount = dotSplit.count() == 2 ? dotSplit[0].length() : src.length();
-    int dotRightCount = dotSplit.count() == 2 ? dotSplit[1].length() : 0;
+    auto dotPos = src.find('.');
+    int dotLeftCount = (dotPos != std::string::npos)
+                       ? static_cast<int>(dotPos)
+                       : static_cast<int>(src.length());
+    int dotRightCount = (dotPos != std::string::npos)
+                        ? static_cast<int>(src.length()) - dotLeftCount - 1
+                        : 0;
 
-    QString result = src.remove('.');
+    // Remove dot
+    std::string result = src;
+    auto rDotPos = result.find('.');
+    if(rDotPos != std::string::npos)
+    {
+        result.erase(rDotPos, 1);
+    }
+
     if(dotRightCount > exponent)
     {
-        result.insert(dotLeftCount + exponent, '.');
+        result.insert(dotLeftCount + exponent, 1, '.');
     }
     else
     {
-        for(int i = 0; i < exponent - dotRightCount; i++) result.append('0');
-        result = result + ".0";
+        for(int i = 0; i < exponent - dotRightCount; i++)
+            result += '0';
+        result += ".0";
     }
 
     result = removeNulls(result);
     result = setLimitSymbols(result, 18);
 
-    //qDebug() << "coinsToDatoshi(" << exponent << ") Source:" << coins << "  Result:" << result;
-
     return result;
 }
 
-QString DapExpConvert::removeNulls(const QString &src)
+std::string DapExpConvert::removeNulls(const std::string &src)
 {
-    QString result = src;
+    std::string result = src;
 
-    // front
-    while(result[0] == '0')
+    // Front: remove leading zeros (but keep "0.")
+    while(result.size() > 1 && result[0] == '0' && result[1] != '.')
     {
-        if(result[1] == '.') break;
-        result.remove(0,1);
+        result.erase(0, 1);
     }
 
-    // end
-    QStringList dotSplit = result.split('.');
-    if(dotSplit.count() == 2)
+    // End: remove trailing zeros after decimal point
+    auto dotPos = result.find('.');
+    if(dotPos != std::string::npos)
     {
-        while(result[result.length()-1] == '0')
+        while(!result.empty() && result.back() == '0')
         {
-            result.remove(result.length()-1,1);
+            result.pop_back();
         }
-        if(result[result.length()-1] == '.') result.remove(result.length()-1,1);
-    }
-
-    return result;
-}
-
-QString DapExpConvert::setLimitSymbols(const QString &src, int count)
-{
-    QString result = src;
-
-    QStringList dotSplit = result.split('.');
-    if(dotSplit.count() == 2)
-    {
-        if(dotSplit[1].length() > count)
+        if(!result.empty() && result.back() == '.')
         {
-            result = dotSplit[0] + '.' + dotSplit[1].left(count);
+            result.pop_back();
         }
     }
 
     return result;
 }
 
-bool DapExpConvert::containsOnlyDigits(const QString& str)
+std::string DapExpConvert::setLimitSymbols(const std::string &src, int count)
 {
-    QRegularExpression regex("^[0-9]+$");
-    QRegularExpressionMatch match = regex.match(str);
-    return match.hasMatch();
+    auto dotPos = src.find('.');
+    if(dotPos != std::string::npos)
+    {
+        std::string intPart = src.substr(0, dotPos);
+        std::string fracPart = src.substr(dotPos + 1);
+        if(static_cast<int>(fracPart.length()) > count)
+        {
+            return intPart + '.' + fracPart.substr(0, count);
+        }
+    }
+    return src;
+}
+
+bool DapExpConvert::containsOnlyDigits(const std::string& str)
+{
+    if(str.empty())
+        return false;
+    return str.find_first_not_of("0123456789") == std::string::npos;
 }

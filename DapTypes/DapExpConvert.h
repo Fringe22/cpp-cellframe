@@ -1,25 +1,24 @@
 #ifndef DAPEXPCONVERT_H
 #define DAPEXPCONVERT_H
 
-#include <QObject>
-#include <QDebug>
+#include <string>
 
-class DapExpConvert : public QObject
+/**
+ * @brief Static utility class for exponential notation and datoshi/coins conversion
+ */
+class DapExpConvert
 {
-    Q_OBJECT
 public:
-    explicit DapExpConvert(QObject *parent = nullptr);
-
-    static bool isExp(const QString &str);
-    static bool isDatoshi(const QString &str);
-    static QString expToFixed(const QString &src);
-    static QString datoshiToCoins(const QString &datoshi);
-    static QString coinsToDatoshi(const QString &coins);
+    static bool isExp(const std::string &str);
+    static bool isDatoshi(const std::string &str);
+    static std::string expToFixed(const std::string &src);
+    static std::string datoshiToCoins(const std::string &datoshi);
+    static std::string coinsToDatoshi(const std::string &coins);
 
 private:
-    static QString removeNulls(const QString &src);
-    static QString setLimitSymbols(const QString &src, int count);
-    static bool containsOnlyDigits(const QString &str);
+    static std::string removeNulls(const std::string &src);
+    static std::string setLimitSymbols(const std::string &src, int count);
+    static bool containsOnlyDigits(const std::string &str);
 };
 
 #endif // DAPEXPCONVERT_H
