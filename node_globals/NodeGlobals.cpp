@@ -46,8 +46,10 @@ void setRPCAddress(std::string address)
         break;
     case NodeMode::REMOTE:
         setRPCAddressRemote(address);
+        break;
     case NodeMode::LIGHT:
         setRPCAddressLight(address);
+        break;
     default:
         break;
     }
