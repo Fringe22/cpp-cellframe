@@ -28,9 +28,6 @@ target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../fs
 ) 
 
-# Qt Core is required for Qt container and JSON types used in headers
-find_package(Qt6 REQUIRED COMPONENTS Core)
-
 target_link_libraries(${PROJECT_NAME}
     PUBLIC
     cellframe-node-interface
@@ -41,7 +38,6 @@ target_link_libraries(${PROJECT_NAME}
     dap-types
     dap_compose
     z
-    Qt6::Core
 ) 
 
 # Set C++17 standard for this interface
