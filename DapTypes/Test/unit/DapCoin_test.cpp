@@ -1,8 +1,12 @@
 #include <QtTest/QtTest>
 #include <QString>
 #include <QStringList>
+#include <string>
 #include "DapCoin.h"
 #include "DapExpConvert.h"
+
+// Helper to convert std::string to QString for QCOMPARE
+static inline QString S(const std::string &s) { return QString::fromStdString(s); }
 
 /**
  * @brief Unit tests for Dap::Coin
@@ -20,25 +24,25 @@ private slots:
     void test_default_constructor()
     {
         Dap::Coin coin;
-        QCOMPARE(coin.toCoinsString(), "0.0");
-        QCOMPARE(coin.toDatoshiString(), "0");
+        QCOMPARE(S(coin.toCoinsString()), "0.0");
+        QCOMPARE(S(coin.toDatoshiString()), "0");
     }
 
     void test_string_constructor()
     {
         Dap::Coin coin1("123.456");
-        QCOMPARE(coin1.toCoinsString(), "123.456");
+        QCOMPARE(S(coin1.toCoinsString()), "123.456");
 
         // Integer string (interpreted as datoshi)
         Dap::Coin coin2("1000");
-        QCOMPARE(coin2.toCoinsString(), "0.000000000000001");
+        QCOMPARE(S(coin2.toCoinsString()), "0.000000000000001");
     }
 
     void test_copy_constructor()
     {
         Dap::Coin coin1("123.456");
         Dap::Coin coin2(coin1);
-        QCOMPARE(coin2.toCoinsString(), "123.456");
+        QCOMPARE(S(coin2.toCoinsString()), "123.456");
     }
 
     //═══════════════════════════════════════════════════════════════════════
@@ -50,34 +54,34 @@ private slots:
         Dap::Coin coin1("123.456");
         Dap::Coin coin2;
         coin2 = coin1;
-        QCOMPARE(coin2.toCoinsString(), "123.456");
+        QCOMPARE(S(coin2.toCoinsString()), "123.456");
     }
 
     void test_string_assignment()
     {
         Dap::Coin coin;
-        coin = "123.456";
-        QCOMPARE(coin.toCoinsString(), "123.456");
+        coin = std::string("123.456");
+        QCOMPARE(S(coin.toCoinsString()), "123.456");
     }
 
     void test_double_assignment()
     {
         Dap::Coin coin;
         coin = 123.456;
-        QCOMPARE(coin.toCoinsString(), "123.456");
+        QCOMPARE(S(coin.toCoinsString()), "123.456");
 
         coin = -123.456;
-        QCOMPARE(coin.toCoinsString(), "0.0");
+        QCOMPARE(S(coin.toCoinsString()), "0.0");
     }
 
     void test_int_assignment()
     {
         Dap::Coin coin;
         coin = 123;
-        QCOMPARE(coin.toCoinsString(), "123.0");
+        QCOMPARE(S(coin.toCoinsString()), "123.0");
 
         coin = -123;
-        QCOMPARE(coin.toCoinsString(), "0.0");
+        QCOMPARE(S(coin.toCoinsString()), "0.0");
     }
 
     //═══════════════════════════════════════════════════════════════════════
@@ -89,7 +93,7 @@ private slots:
         Dap::Coin coin1("100.5");
         Dap::Coin coin2("50.7");
         Dap::Coin result = coin1 + coin2;
-        QCOMPARE(result.toCoinsString(), "151.2");
+        QCOMPARE(S(result.toCoinsString()), "151.2");
     }
 
     void test_subtraction()
@@ -97,11 +101,11 @@ private slots:
         Dap::Coin coin1("100.5");
         Dap::Coin coin2("50.7");
         Dap::Coin result = coin1 - coin2;
-        QCOMPARE(result.toCoinsString(), "49.8");
+        QCOMPARE(S(result.toCoinsString()), "49.8");
 
         // Subtraction resulting in negative -> 0
         result = coin2 - coin1;
-        QCOMPARE(result.toCoinsString(), "0.0");
+        QCOMPARE(S(result.toCoinsString()), "0.0");
     }
 
     void test_multiplication()
@@ -109,7 +113,7 @@ private slots:
         Dap::Coin coin1("100.5");
         Dap::Coin coin2("2.0");
         Dap::Coin result = coin1 * coin2;
-        QCOMPARE(result.toCoinsString(), "201.0");
+        QCOMPARE(S(result.toCoinsString()), "201.0");
     }
 
     void test_division()
@@ -117,35 +121,35 @@ private slots:
         Dap::Coin coin1("100.5");
         Dap::Coin coin2("2.0");
         Dap::Coin result = coin1 / coin2;
-        QCOMPARE(result.toCoinsString(), "50.25");
+        QCOMPARE(S(result.toCoinsString()), "50.25");
 
         // Division by zero
         Dap::Coin zero;
         result = coin1 / zero;
-        QCOMPARE(result.toCoinsString(), "0.0");
+        QCOMPARE(S(result.toCoinsString()), "0.0");
     }
 
     void test_int_multiplication()
     {
         Dap::Coin coin("100.5");
         Dap::Coin result = coin * 2;
-        QCOMPARE(result.toCoinsString(), "201.0");
+        QCOMPARE(S(result.toCoinsString()), "201.0");
 
         result = coin * -2;
-        QCOMPARE(result.toCoinsString(), "0.0");
+        QCOMPARE(S(result.toCoinsString()), "0.0");
     }
 
     void test_int_division()
     {
         Dap::Coin coin("100.5");
         Dap::Coin result = coin / 2;
-        QCOMPARE(result.toCoinsString(), "50.25");
+        QCOMPARE(S(result.toCoinsString()), "50.25");
 
         result = coin / -2;
-        QCOMPARE(result.toCoinsString(), "0.0");
+        QCOMPARE(S(result.toCoinsString()), "0.0");
 
         result = coin / 0;
-        QCOMPARE(result.toCoinsString(), "0.0");
+        QCOMPARE(S(result.toCoinsString()), "0.0");
     }
 
     void test_addition_assignment()
@@ -153,7 +157,7 @@ private slots:
         Dap::Coin coin1("100.5");
         Dap::Coin coin2("50.7");
         coin1 += coin2;
-        QCOMPARE(coin1.toCoinsString(), "151.2");
+        QCOMPARE(S(coin1.toCoinsString()), "151.2");
     }
 
     //═══════════════════════════════════════════════════════════════════════
@@ -227,14 +231,14 @@ private slots:
     void test_to_coins_string()
     {
         Dap::Coin coin("123456.789");
-        QCOMPARE(coin.toCoinsString(), "123456.789");
+        QCOMPARE(S(coin.toCoinsString()), "123456.789");
     }
 
     void test_to_datoshi_string()
     {
         Dap::Coin coin("123.456");
-        QString datoshi = coin.toDatoshiString();
-        QVERIFY(!datoshi.contains("."));
+        std::string datoshi = coin.toDatoshiString();
+        QVERIFY(datoshi.find('.') == std::string::npos);
     }
 
     void test_from_datoshi()
@@ -245,10 +249,10 @@ private slots:
 
         Dap::Coin coin2;
         coin2.fromDatoshi("-123456789");
-        QCOMPARE(coin2.toDatoshiString(), "0");
+        QCOMPARE(S(coin2.toDatoshiString()), "0");
 
         coin2.fromDatoshi("abc");
-        QCOMPARE(coin2.toDatoshiString(), "0");
+        QCOMPARE(S(coin2.toDatoshiString()), "0");
     }
 
     //═══════════════════════════════════════════════════════════════════════
@@ -260,14 +264,14 @@ private slots:
         Dap::Coin zero;
         Dap::Coin nonZero("100.5");
 
-        QCOMPARE((zero + nonZero).toCoinsString(), "100.5");
-        QCOMPARE((nonZero + zero).toCoinsString(), "100.5");
-        QCOMPARE((nonZero - zero).toCoinsString(), "100.5");
-        QCOMPARE((zero - nonZero).toCoinsString(), "0.0");
-        QCOMPARE((zero * nonZero).toCoinsString(), "0.0");
-        QCOMPARE((nonZero * zero).toCoinsString(), "0.0");
-        QCOMPARE((zero / nonZero).toCoinsString(), "0.0");
-        QCOMPARE((nonZero / zero).toCoinsString(), "0.0");
+        QCOMPARE(S((zero + nonZero).toCoinsString()), "100.5");
+        QCOMPARE(S((nonZero + zero).toCoinsString()), "100.5");
+        QCOMPARE(S((nonZero - zero).toCoinsString()), "100.5");
+        QCOMPARE(S((zero - nonZero).toCoinsString()), "0.0");
+        QCOMPARE(S((zero * nonZero).toCoinsString()), "0.0");
+        QCOMPARE(S((nonZero * zero).toCoinsString()), "0.0");
+        QCOMPARE(S((zero / nonZero).toCoinsString()), "0.0");
+        QCOMPARE(S((nonZero / zero).toCoinsString()), "0.0");
     }
 
     void test_large_numbers()
@@ -290,16 +294,16 @@ private slots:
     void test_invalid_input()
     {
         Dap::Coin coin1("abc");
-        QCOMPARE(coin1.toCoinsString(), "0.0");
+        QCOMPARE(S(coin1.toCoinsString()), "0.0");
 
         Dap::Coin coin2("");
-        QCOMPARE(coin2.toCoinsString(), "0.0");
+        QCOMPARE(S(coin2.toCoinsString()), "0.0");
 
         Dap::Coin coin3("123..456");
-        QCOMPARE(coin3.toCoinsString(), "0.0");
+        QCOMPARE(S(coin3.toCoinsString()), "0.0");
 
         Dap::Coin coin4("-123.456");
-        QCOMPARE(coin4.toCoinsString(), "0.0");
+        QCOMPARE(S(coin4.toCoinsString()), "0.0");
     }
 
     //═══════════════════════════════════════════════════════════════════════
@@ -309,42 +313,42 @@ private slots:
     void test_exponential_notation()
     {
         Dap::Coin coin1("1.23456e+5");
-        QCOMPARE(coin1.toCoinsString(), "0.000000000000123456");
+        QCOMPARE(S(coin1.toCoinsString()), "0.000000000000123456");
 
         Dap::Coin coin2("1.23456e-5");
-        QCOMPARE(coin2.toCoinsString(), "0.0");
+        QCOMPARE(S(coin2.toCoinsString()), "0.0");
 
         Dap::Coin coin3("9.999999999999999e+72");
         QVERIFY(coin3 > Dap::Coin("0"));
-        QVERIFY(!coin3.toCoinsString().isEmpty());
+        QVERIFY(!coin3.toCoinsString().empty());
 
         Dap::Coin coin4("1.23e-18");
         QVERIFY(coin4 == Dap::Coin("0"));
-        QVERIFY(!coin4.toCoinsString().isEmpty());
+        QVERIFY(!coin4.toCoinsString().empty());
 
         Dap::Coin coin5("1.234567890123456789e+20");
         QVERIFY(coin5 > Dap::Coin("0"));
-        QVERIFY(!coin5.toCoinsString().isEmpty());
+        QVERIFY(!coin5.toCoinsString().empty());
     }
 
     void test_exponential_via_converter()
     {
-        QString expNum = "1.23456e+10";
-        QString fixedNum = DapExpConvert::expToFixed(expNum);
+        std::string expNum = "1.23456e+10";
+        std::string fixedNum = DapExpConvert::expToFixed(expNum);
         Dap::Coin coin(fixedNum);
-        QCOMPARE(coin.toCoinsString(), "0.0000000123456");
+        QCOMPARE(S(coin.toCoinsString()), "0.0000000123456");
     }
 
     void test_exponential_invalid_formats()
     {
         Dap::Coin coin7("1.23456e");
-        QCOMPARE(coin7.toCoinsString(), "0.0");
+        QCOMPARE(S(coin7.toCoinsString()), "0.0");
 
         Dap::Coin coin8("1.23456e+");
-        QCOMPARE(coin8.toCoinsString(), "0.0");
+        QCOMPARE(S(coin8.toCoinsString()), "0.0");
 
         Dap::Coin coin9("e+10");
-        QCOMPARE(coin9.toCoinsString(), "0.0");
+        QCOMPARE(S(coin9.toCoinsString()), "0.0");
     }
 
     void test_exponential_boundary()
@@ -358,18 +362,18 @@ private slots:
 
     void test_exponential_range()
     {
-        QStringList exponents =
+        std::vector<std::string> exponents =
         {
             "1.23e+1", "1.23e+10", "1.23e+20", "1.23e+30",
             "1.23e+40", "1.23e+50", "1.23e+60", "1.23e+70"
         };
 
-        for(const QString& exp : exponents)
+        for(const auto& exp : exponents)
         {
-            QString fixed = DapExpConvert::expToFixed(exp);
+            std::string fixed = DapExpConvert::expToFixed(exp);
             Dap::Coin coin(fixed);
             QVERIFY(coin > Dap::Coin("0"));
-            QVERIFY(!coin.toCoinsString().isEmpty());
+            QVERIFY(!coin.toCoinsString().empty());
         }
     }
 };
