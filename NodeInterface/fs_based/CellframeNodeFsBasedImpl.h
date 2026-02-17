@@ -1,11 +1,10 @@
 #ifndef CELLFRAME_NODE_FS_BASED_IMPL
 #define CELLFRAME_NODE_FS_BASED_IMPL
 
-#include <QObject>
-#include <QIODevice>
-#include <QTcpSocket>
-#include <QLocalSocket>
-#include <QVariantMap>
+#include <map>
+#include <string>
+#include <vector>
+#include <memory>
 
 #include "../notify/NotificationChannelLocalSocketImpl.h"
 #include "../notify/NotificationChannelTcpSocketImpl.h"
@@ -21,23 +20,23 @@ namespace fs = dap_fs;
 class CellframeNodeFsBasedImpl: public ICellframeNode {
     public:
         CellframeNodeFsBasedImpl();
-        
-        bool nodeInstalled() const override; //check installation of node package
-        CellframeNodeVersion nodeVersion() const override; //get node version string
-        bool nodeServiceLoaded() const override; //check if node is loaded for autostart
-        bool nodeRunning() const override;       //check if node process is running
-        std::vector<CellframeNodeNetwork> networks() const override; //node networks status
+
+        bool nodeInstalled() const override;
+        CellframeNodeVersion nodeVersion() const override;
+        bool nodeServiceLoaded() const override;
+        bool nodeRunning() const override;
+        std::vector<CellframeNodeNetwork> networks() const override;
         std::string configValue(const std::string &config,
                                         const std::string &group,
-                                        const std::string &param) const override; //get configuration value from node
+                                        const std::string &param) const override;
         std::string setConfigValue(const std::string &config,
                                         const std::string &group,
                                         const std::string &param,
-                                        const std::string &value) const override; //set configuration value in node
+                                        const std::string &value) const override;
 
     //write and change node state
         std::string nodeCommand(const std::string& cmd, bool jsonrpc = true) override;
-        std::string nodeCommand_MAP(const QVariantMap &cmd_map) override;
+        std::string nodeCommand_MAP(const std::map<std::string, std::string> &cmd_map) override;
         std::string toolCommand(const std::string& cmd) override;
         std::string configCommand(const std::string& cmd) override;
 
@@ -57,7 +56,6 @@ class CellframeNodeFsBasedImpl: public ICellframeNode {
                                 const fs::path &node_maincfg_relative_path,
                                 const fs::path &node_wallet_path);
 
-
         void setNodeRpcAddress(const std::string& addr);
         void setIsRemoteNode(bool isRemote) { m_remoteNode = isRemote; }
 
@@ -74,7 +72,7 @@ class CellframeNodeFsBasedImpl: public ICellframeNode {
         bool m_remoteNode = false;
 };
 
-}    
+}
 // namespace cellframe_node
 
 #endif

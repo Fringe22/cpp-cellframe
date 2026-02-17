@@ -1,71 +1,65 @@
 #include <iostream>
 #include "CellframeNode.h"
 
-#if (defined (LINUX) || defined (__linux__))
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+#if (defined(LINUX) || defined(__linux__))
 #include "./os/linux/CellframeNodeLinuxImpl.h"
 #include "./os/linux/CellframeNodeLinuxRemoteImpl.h"
 #endif
 
-#ifdef Q_OS_WINDOWS
+#if defined(_WIN32)
 #include "./os/windows/CellframeNodeWindowsImpl.h"
 #include "./os/windows/CellframeNodeWindowsRemoteImpl.h"
 #endif
 
-#ifdef Q_OS_MACOS
+#if defined(__APPLE__) && TARGET_OS_OSX && !TARGET_OS_IOS
 #include "./os/macos/CellframeNodeMacosImpl.h"
 #include "./os/macos/CellframeNodeMacosRemoteImpl.h"
 #endif
 
-#ifdef Q_OS_IOS
+#if defined(__APPLE__) && TARGET_OS_IOS
 #include "./os/ios/CellframeNodeIosImpl.h"
 #include "./os/ios/CellframeNodeIosRemoteImpl.h"
 #endif
 
 namespace cellframe_node {
 
-
-
 std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_address)
 {
-#if (defined (LINUX) || defined (__linux__))
-//        std::cout << "Requested Linux Node interface to "<<node_address<<std::endl;
+#if (defined(LINUX) || defined(__linux__))
     if(node_address == "local")
     {
-        return std::shared_ptr<ICellframeNode> (new CellframeNodeLinuxImpl(node_address));
+        return std::shared_ptr<ICellframeNode>(new CellframeNodeLinuxImpl(node_address));
     }
-    return std::shared_ptr<ICellframeNode> (new CellframeNodeLinuxRemoteImpl(node_address));
-
+    return std::shared_ptr<ICellframeNode>(new CellframeNodeLinuxRemoteImpl(node_address));
 #endif
 
-    #if (defined (_WIN32))
-//        std::cout << "Requested Windows Node interface to "<<node_address<<std::endl;
+#if defined(_WIN32)
     if(node_address == "local")
     {
-        return std::shared_ptr<ICellframeNode> (new CellframeNodeWindowsImpl(node_address));
+        return std::shared_ptr<ICellframeNode>(new CellframeNodeWindowsImpl(node_address));
     }
-    return std::shared_ptr<ICellframeNode> (new CellframeNodeWindowsRemoteImpl(node_address));
+    return std::shared_ptr<ICellframeNode>(new CellframeNodeWindowsRemoteImpl(node_address));
+#endif
 
-    #endif
+#if defined(__APPLE__) && TARGET_OS_OSX && !TARGET_OS_IOS
+    if(node_address == "local")
+    {
+        return std::shared_ptr<ICellframeNode>(new CellframeNodeMacosImpl(node_address));
+    }
+    return std::shared_ptr<ICellframeNode>(new CellframeNodeMacosRemoteImpl(node_address));
+#endif
 
-    #if (defined (Q_OS_MACOS))
-//        std::cout << "Requested MacOS Node interface to "<<node_address<<std::endl;
-        if(node_address == "local")
-        {
-            return std::shared_ptr<ICellframeNode> (new CellframeNodeMacosImpl(node_address));
-        }
-        return std::shared_ptr<ICellframeNode> (new CellframeNodeMacosRemoteImpl(node_address));
-
-    #endif
-
-    #if (defined (Q_OS_IOS))
-//        std::cout << "Requested iOS Node interface to "<<node_address<<std::endl;
-        if(node_address == "local")
-        {
-            return std::shared_ptr<ICellframeNode> (new CellframeNodeIosImpl(node_address));
-        }
-        return std::shared_ptr<ICellframeNode> (new CellframeNodeIosRemoteImpl(node_address));
-
-    #endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+    if(node_address == "local")
+    {
+        return std::shared_ptr<ICellframeNode>(new CellframeNodeIosImpl(node_address));
+    }
+    return std::shared_ptr<ICellframeNode>(new CellframeNodeIosRemoteImpl(node_address));
+#endif
 }
 
 namespace notify
@@ -89,15 +83,14 @@ void CellframeNotificationChannel::addNotifyStatusCallback(notify_status_callbac
 
 void CellframeNotificationChannel::notifyAllCallbacks(const std::string &data)
 {
-    for (const auto &callback : m_dataCallbacks) callback(data);
+    for(const auto &callback : m_dataCallbacks) callback(data);
 }
 
 void CellframeNotificationChannel::notifyStatusCallbacks(const E_NOTIFY_STATUS &status)
 {
-    for (const auto &callback : m_statusCallbacks) callback(status);
+    for(const auto &callback : m_statusCallbacks) callback(status);
 }
 
 } // namespace notify
-
 
 }
