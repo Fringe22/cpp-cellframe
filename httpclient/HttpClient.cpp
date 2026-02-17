@@ -1,61 +1,52 @@
 #include "HttpClient.h"
-#include <QDebug>
-#include <QThread>
-#include <QMutexLocker>
-#include <QFileInfo>
-#include <QDir>
-#include <QTimer>
-#include <QDateTime>
 
-#include <QRegularExpression>
-#include <memory>
-#include <time.h>
+#include <cstdio>
+#include <cstring>
+#include <regex>
+#include <filesystem>
 
-HttpClient::HttpClient(QObject *parent)
-    : QObject(parent), m_host(""), m_port(0), m_autoRedirect(true)
+HttpClient::HttpClient()
+    : m_host(""), m_port(0), m_autoRedirect(true)
 {
 }
 
-HttpClient::HttpClient(const QString &host, quint16 port, QObject *parent)
-    : QObject(parent), m_autoRedirect(true)
+HttpClient::HttpClient(const std::string &host, uint16_t port)
+    : m_autoRedirect(true)
 {
-    // Validate and set host
-    if (isValidHost(host))
+    if(isValidHost(host))
     {
         m_host = host;
     }
     else
     {
-        qWarning() << "HttpClient: Invalid host provided:" << host;
+        fprintf(stderr, "[HttpClient] Invalid host provided: %s\n", host.c_str());
         m_host = "";
     }
 
-    // Validate and set port
-    if (port > 0 && port <= 65535)
+    if(port > 0 && port <= 65535)
     {
         m_port = port;
     }
     else
     {
-        qWarning() << "HttpClient: Invalid port provided:" << port;
+        fprintf(stderr, "[HttpClient] Invalid port provided: %u\n", static_cast<unsigned>(port));
         m_port = 0;
     }
 }
 
 HttpClient::~HttpClient()
 {
-    // No need to do anything, SDK will clean up resources
 }
 
-void HttpClient::Get(const QString &path,
+void HttpClient::Get(const std::string &path,
                      ResponseCallback responseCallback,
                      ErrorCallback errorCallback)
 {
-    Get(path, QMap<QString, QString>(), responseCallback, nullptr, errorCallback);
+    Get(path, std::map<std::string, std::string>(), responseCallback, nullptr, errorCallback);
 }
 
-void HttpClient::Get(const QString &path,
-                     const QMap<QString, QString> &headers,
+void HttpClient::Get(const std::string &path,
+                     const std::map<std::string, std::string> &headers,
                      ResponseCallback responseCallback,
                      ErrorCallback errorCallback)
 {
@@ -63,81 +54,100 @@ void HttpClient::Get(const QString &path,
     Get(path, headers, responseCallback, emptyProgressCallback, errorCallback);
 }
 
-void HttpClient::Get(const QString &path,
-                     const QMap<QString, QString> &headers,
+void HttpClient::Get(const std::string &path,
+                     const std::map<std::string, std::string> &headers,
                      ResponseCallback responseCallback,
                      ProgressCallback progressCallback,
                      ErrorCallback errorCallback)
 {
-    QString headersStr = headersToString(headers);
+    std::string headersStr = headersToString(headers);
     sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
                           responseCallback, progressCallback, errorCallback);
 }
 
-void HttpClient::Head(const QString &path,
+void HttpClient::Head(const std::string &path,
                       ResponseCallback responseCallback,
                       ErrorCallback errorCallback)
 {
-    Head(path, QMap<QString, QString>(), responseCallback, errorCallback);
+    Head(path, std::map<std::string, std::string>(), responseCallback, errorCallback);
 }
 
-void HttpClient::Head(const QString &path,
-                      const QMap<QString, QString> &headers,
+void HttpClient::Head(const std::string &path,
+                      const std::map<std::string, std::string> &headers,
                       ResponseCallback responseCallback,
                       ErrorCallback errorCallback)
 {
-    QString headersStr = headersToString(headers);
+    std::string headersStr = headersToString(headers);
     sendRequestThreadSafe("HEAD", path, nullptr, 0, "text/plain", headersStr,
                           responseCallback, nullptr, errorCallback);
 }
 
-void HttpClient::downloadFile(const QString &path,
-                              const QString &filePath,
-                              const QMap<QString, QString> &headers,
+void HttpClient::downloadFile(const std::string &path,
+                              const std::string &filePath,
+                              const std::map<std::string, std::string> &headers,
                               SimpleProgressCallback progressCallback,
                               ErrorCallback errorCallback,
                               bool append)
 {
     // Create directory if it doesn't exist
-    QFileInfo fileInfo(filePath);
-    QDir dir = fileInfo.absoluteDir();
-    if (!dir.exists())
+    std::filesystem::path fsPath(filePath);
+    std::filesystem::path parentDir = fsPath.parent_path();
+    if(!parentDir.empty() && !std::filesystem::exists(parentDir))
     {
-        dir.mkpath(".");
+        std::error_code ec;
+        std::filesystem::create_directories(parentDir, ec);
+        if(ec)
+        {
+            if(errorCallback)
+            {
+                errorCallback(-1, "Failed to create directory: " + ec.message());
+            }
+            return;
+        }
     }
 
-    // Create file object
-    QFile *file = new QFile(filePath);
-    QIODevice::OpenMode openMode = append ? (QIODevice::WriteOnly | QIODevice::Append)
-                                          : QIODevice::WriteOnly;
+    // Open file
+    auto openMode = std::ios::binary | (append ? std::ios::app : std::ios::trunc);
+    auto filePtr = std::make_shared<std::ofstream>(filePath, openMode);
 
-    if (!file->open(openMode))
+    if(!filePtr->is_open())
     {
-        QString errorMsg = QString("Failed to open file for writing: %1").arg(file->errorString());
-        if (errorCallback)
+        std::string errorMsg = "Failed to open file for writing: " + filePath;
+        if(errorCallback)
         {
             errorCallback(-1, errorMsg);
         }
-        delete file;
         return;
     }
 
-    qint64 existingSize = append ? file->size() : 0;
-    auto filePtr = std::shared_ptr<QFile>(file);
+    size_t existingSize = 0;
+    if(append)
+    {
+        std::error_code ec;
+        auto fSize = std::filesystem::file_size(filePath, ec);
+        existingSize = ec ? 0 : static_cast<size_t>(fSize);
+    }
+
     auto totalDownloaded = std::make_shared<size_t>(existingSize);
 
-    QString headersStr = headersToString(headers);
+    std::string headersStr = headersToString(headers);
     sendRequestThreadSafe("GET", path, nullptr, 0, "text/plain", headersStr,
                           // Response callback
-                          [filePtr, progressCallback, totalDownloaded](const void *response, size_t responseSize, const QMap<QString, QString> & /*headers*/, int statusCode)
+                          [filePtr, progressCallback, totalDownloaded](const void *response, size_t responseSize,
+                                                                       const std::map<std::string, std::string> &,
+                                                                       int statusCode)
                           {
-            if (statusCode == 200 && response && responseSize > 0) {
-                qint64 written = filePtr->write(static_cast<const char*>(response), responseSize);
-                if (written == static_cast<qint64>(responseSize)) {
+            if(statusCode == 200 && response && responseSize > 0)
+            {
+                filePtr->write(static_cast<const char*>(response),
+                               static_cast<std::streamsize>(responseSize));
+                if(filePtr->good())
+                {
                     *totalDownloaded += responseSize;
                     filePtr->close();
-                    
-                    if (progressCallback) {
+
+                    if(progressCallback)
+                    {
                         progressCallback(*totalDownloaded, *totalDownloaded);
                     }
                 }
@@ -145,123 +155,139 @@ void HttpClient::downloadFile(const QString &path,
                           // Progress callback
                           [filePtr, progressCallback, totalDownloaded](const void *data, size_t chunkSize, size_t totalSize)
                           {
-            // Write chunk to file
-            if (data && chunkSize > 0) {
-                qint64 written = filePtr->write(static_cast<const char*>(data), chunkSize);
-                if (written == static_cast<qint64>(chunkSize)) {
+            if(data && chunkSize > 0)
+            {
+                filePtr->write(static_cast<const char*>(data),
+                               static_cast<std::streamsize>(chunkSize));
+                if(filePtr->good())
+                {
                     filePtr->flush();
                     *totalDownloaded += chunkSize;
                 }
             }
 
-            // Call user callback
-            if (progressCallback) {
+            if(progressCallback)
+            {
                 progressCallback(*totalDownloaded, totalSize);
             } },
                           // Error callback
-                          [filePtr, errorCallback](int errCode, const QString &errorMsg)
+                          [filePtr, errorCallback](int errCode, const std::string &errorMsg)
                           {
             filePtr->close();
-            if (errorCallback) {
+            if(errorCallback)
+            {
                 errorCallback(errCode, errorMsg);
             } });
 }
 
-void HttpClient::Post(const QString &path,
-                      const QByteArray &data,
-                      const QString &contentType,
+void HttpClient::Post(const std::string &path,
+                      const void *data,
+                      size_t dataSize,
+                      const std::string &contentType,
                       ResponseCallback responseCallback,
                       ErrorCallback errorCallback)
 {
-    Post(path, data, contentType, QMap<QString, QString>(), responseCallback, errorCallback);
+    Post(path, data, dataSize, contentType, std::map<std::string, std::string>(),
+         responseCallback, errorCallback);
 }
 
-void HttpClient::Post(const QString &path,
-                      const QByteArray &data,
-                      const QString &contentType,
-                      const QMap<QString, QString> &headers,
+void HttpClient::Post(const std::string &path,
+                      const void *data,
+                      size_t dataSize,
+                      const std::string &contentType,
+                      const std::map<std::string, std::string> &headers,
                       ResponseCallback responseCallback,
                       ErrorCallback errorCallback)
 {
-    QString headersStr = headersToString(headers);
-    sendRequestThreadSafe("POST", path, data.constData(), data.size(), contentType, headersStr,
+    std::string headersStr = headersToString(headers);
+    sendRequestThreadSafe("POST", path, data, dataSize, contentType, headersStr,
                           responseCallback, nullptr, errorCallback);
 }
 
-void HttpClient::Put(const QString &path,
-                     const QByteArray &data,
-                     const QString &contentType,
+void HttpClient::Put(const std::string &path,
+                     const void *data,
+                     size_t dataSize,
+                     const std::string &contentType,
                      ResponseCallback responseCallback,
                      ErrorCallback errorCallback)
 {
-    QString headersStr;
-    sendRequestThreadSafe("PUT", path, data.constData(), data.size(), contentType, headersStr,
+    std::string headersStr;
+    sendRequestThreadSafe("PUT", path, data, dataSize, contentType, headersStr,
                           responseCallback, nullptr, errorCallback);
 }
 
-void HttpClient::Delete(const QString &path,
+void HttpClient::Delete(const std::string &path,
                         ResponseCallback responseCallback,
                         ErrorCallback errorCallback)
 {
-    QString headersStr;
+    std::string headersStr;
     sendRequestThreadSafe("DELETE", path, nullptr, 0, "text/plain", headersStr,
                           responseCallback, nullptr, errorCallback);
 }
 
-void HttpClient::setHost(const QString &host)
+void HttpClient::setHost(const std::string &host)
 {
-    QMutexLocker locker(&m_mutex);
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_host = host;
 }
 
-void HttpClient::setPort(quint16 port)
+void HttpClient::setPort(uint16_t port)
 {
-    QMutexLocker locker(&m_mutex);
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_port = port;
 }
 
 void HttpClient::setAutoRedirect(bool enable)
 {
-    QMutexLocker locker(&m_mutex);
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_autoRedirect = enable;
 }
 
-QString HttpClient::headersToString(const QMap<QString, QString> &headers)
+std::string HttpClient::host() const
 {
-    QString result;
-    QMapIterator<QString, QString> i(headers);
-    while (i.hasNext())
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_host;
+}
+
+uint16_t HttpClient::port() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_port;
+}
+
+std::string HttpClient::headersToString(const std::map<std::string, std::string> &headers)
+{
+    std::string result;
+    for(const auto &[key, value] : headers)
     {
-        i.next();
-        result += i.key() + ": " + i.value() + "\r\n";
+        result += key + ": " + value + "\r\n";
     }
     return result;
 }
 
-void HttpClient::sendRequestThreadSafe(const QString &method,
-                                       const QString &path,
+void HttpClient::sendRequestThreadSafe(const std::string &method,
+                                       const std::string &path,
                                        const void *data,
                                        size_t dataSize,
-                                       const QString &contentType,
-                                       const QString &headers,
+                                       const std::string &contentType,
+                                       const std::string &headers,
                                        ResponseCallback responseCallback,
                                        ProgressCallback progressCallback,
                                        ErrorCallback errorCallback)
 {
-    // Thread-safe access to member variables
-    QString host;
-    quint16 port;
+    std::string host;
+    uint16_t port;
 
     {
-        QMutexLocker locker(&m_mutex);
+        std::lock_guard<std::mutex> lock(m_mutex);
         host = m_host;
         port = m_port;
     }
 
-    if (host.isEmpty() || port == 0 || !isValidHost(host) || port > 65535)
+    if(host.empty() || port == 0 || !isValidHost(host) || port > 65535)
     {
-        qWarning() << "HttpClient: Invalid host or port configuration";
-        if (errorCallback)
+        fprintf(stderr, "[HttpClient] Invalid host or port configuration\n");
+        if(errorCallback)
         {
             errorCallback(-1, "Invalid host or port configuration");
         }
@@ -275,54 +301,51 @@ void HttpClient::sendRequestThreadSafe(const QString &method,
     context->errorCallback = errorCallback;
     context->client = this;
 
-    // Get redirect settings in thread-safe way
     bool autoRedirect;
     {
-        QMutexLocker redirectLocker(&m_mutex);
+        std::lock_guard<std::mutex> lock(m_mutex);
         autoRedirect = m_autoRedirect;
     }
 
     // Choose appropriate request function based on features needed
-    if (progressCallback)
+    if(progressCallback)
     {
-        // Use async API with progress callback (enables streaming)
         dap_client_http_request_async(
-            nullptr,                                                               // Worker thread (null = auto select)
-            qPrintable(host),                                                      // Host
-            port,                                                                  // Port
-            qPrintable(method),                                                    // HTTP method
-            qPrintable(contentType),                                               // Content type
-            qPrintable(path),                                                      // Path
-            data,                                                                  // Data (can be nullptr)
-            dataSize,                                                              // Data size
-            nullptr,                                                               // Cookie (not used)
-            HttpClient::staticResponseCallbackFull,                                // Full response callback
-            HttpClient::staticErrorCallback,                                       // Error callback
-            nullptr,                                                               // Started callback (we emit signal instead)
-            HttpClient::staticProgressCallback,                                    // Progress callback
-            context,                                                               // Callback context
-            headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)), // Headers
-            autoRedirect                                                           // Follow redirects automatically
+            nullptr,
+            host.c_str(),
+            port,
+            method.c_str(),
+            contentType.c_str(),
+            path.c_str(),
+            data,
+            dataSize,
+            nullptr,
+            HttpClient::staticResponseCallbackFull,
+            HttpClient::staticErrorCallback,
+            nullptr,
+            HttpClient::staticProgressCallback,
+            context,
+            headers.empty() ? nullptr : const_cast<char *>(headers.c_str()),
+            autoRedirect
         );
     }
     else
     {
-        // Use simple API for basic requests (no streaming)
         dap_client_http_request_simple_async(
-            nullptr,                                                               // Worker thread (null = auto select)
-            qPrintable(host),                                                      // Host
-            port,                                                                  // Port
-            qPrintable(method),                                                    // HTTP method
-            qPrintable(contentType),                                               // Content type
-            qPrintable(path),                                                      // Path
-            data,                                                                  // Data (can be nullptr)
-            dataSize,                                                              // Data size
-            nullptr,                                                               // Cookie (not used)
-            HttpClient::staticResponseCallbackFull,                                // Response callback
-            HttpClient::staticErrorCallback,                                       // Error callback
-            context,                                                               // Callback context
-            headers.isEmpty() ? nullptr : const_cast<char *>(qPrintable(headers)), // Headers
-            autoRedirect                                                           // Follow redirects automatically
+            nullptr,
+            host.c_str(),
+            port,
+            method.c_str(),
+            contentType.c_str(),
+            path.c_str(),
+            data,
+            dataSize,
+            nullptr,
+            HttpClient::staticResponseCallbackFull,
+            HttpClient::staticErrorCallback,
+            context,
+            headers.empty() ? nullptr : const_cast<char *>(headers.c_str()),
+            autoRedirect
         );
     }
 }
@@ -334,20 +357,20 @@ void HttpClient::staticResponseCallbackFull(void *response,
                                             http_status_code_t statusCode)
 {
     CallbackContext *context = static_cast<CallbackContext *>(obj);
-    if (!context)
+    if(!context)
         return;
 
-    // Parse headers into QMap
-    QMap<QString, QString> headerMap;
-    if (headers)
+    // Parse headers into std::map
+    std::map<std::string, std::string> headerMap;
+    if(headers)
     {
         struct dap_http_header *currentHeader = headers;
-        while (currentHeader)
+        while(currentHeader)
         {
-            if (currentHeader->name && currentHeader->value)
+            if(currentHeader->name && currentHeader->value)
             {
-                QString headerName = QString::fromUtf8(currentHeader->name, currentHeader->namesz);
-                QString headerValue = QString::fromUtf8(currentHeader->value, currentHeader->valuesz);
+                std::string headerName(currentHeader->name, currentHeader->namesz);
+                std::string headerValue(currentHeader->value, currentHeader->valuesz);
                 headerMap[headerName] = headerValue;
             }
             currentHeader = currentHeader->next;
@@ -355,46 +378,39 @@ void HttpClient::staticResponseCallbackFull(void *response,
     }
 
     // Call user response callback with headers
-    if (context->responseCallback)
+    if(context->responseCallback)
     {
         context->responseCallback(response, responseSize, headerMap, statusCode);
     }
 
-    // Clean up context
     delete context;
 }
 
 void HttpClient::staticProgressCallback(void *data, size_t chunkSize, size_t totalSize, void *obj)
 {
     CallbackContext *context = static_cast<CallbackContext *>(obj);
-    if (!context)
+    if(!context)
         return;
 
-    // Update total downloaded counter
     context->totalDownloaded += chunkSize;
 
-    // Call user progress callback with streaming data
-    if (context->progressCallback)
+    if(context->progressCallback)
     {
         context->progressCallback(data, chunkSize, totalSize);
     }
-
-    // DO NOT delete context here - it will be deleted in response or error callback
 }
 
 void HttpClient::staticErrorCallback(int errCode, void *obj)
 {
     CallbackContext *context = static_cast<CallbackContext *>(obj);
-    if (!context)
+    if(!context)
         return;
 
-    if (context->errorCallback)
+    if(context->errorCallback)
     {
-        // Convert error code to message
-        QString errorMsg = QString("HTTP error code: %1").arg(errCode);
+        std::string errorMsg;
 
-        // Try to get more descriptive error message
-        switch (errCode)
+        switch(errCode)
         {
         case -1:
             errorMsg = "Connection failed";
@@ -421,64 +437,70 @@ void HttpClient::staticErrorCallback(int errCode, void *obj)
             errorMsg = "Remote server disconnected without reply";
             break;
         default:
-            if (errCode > 0)
+            if(errCode > 0)
             {
                 char errBuf[256] = {0};
                 strerror_r(errCode, errBuf, sizeof(errBuf));
-                errorMsg = QString("System error (%1): %2").arg(errCode).arg(errBuf);
+                errorMsg = std::string("System error (") + std::to_string(errCode) + "): " + errBuf;
+            }
+            else
+            {
+                errorMsg = "HTTP error code: " + std::to_string(errCode);
             }
             break;
         }
 
-        // Call user callback function directly
         context->errorCallback(errCode, errorMsg);
+    }
 
-        // Clean up context after error
-        delete context;
-    }
-    else
-    {
-        // Clean up context if no callback
-        delete context;
-    }
+    delete context;
 }
 
-bool HttpClient::isValidHost(const QString &host) const
+bool HttpClient::isValidHost(const std::string &host) const
 {
-    if (host.isEmpty())
+    if(host.empty())
     {
         return false;
     }
 
-    // Check for HTTP header injection characters
-    if (host.contains(QRegularExpression("[\\r\\n\\x00-\\x1F\\x7F]")))
+    // Check for HTTP header injection and control characters
+    for(unsigned char c : host)
     {
-        return false;
+        if(c == '\r' || c == '\n' || c <= 0x1F || c == 0x7F)
+        {
+            return false;
+        }
     }
 
     // Check for basic invalid characters
-    if (host.contains(QRegularExpression("[<>\"'\\s]")))
+    for(char c : host)
     {
-        return false;
+        if(c == '<' || c == '>' || c == '"' || c == '\'' || c == ' ' || c == '\t')
+        {
+            return false;
+        }
     }
 
-    // Basic IP address pattern check (IPv4 only for simplicity)
-    QRegularExpression ipRegex("^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$");
-    if (ipRegex.match(host).hasMatch())
+    // Basic IP address pattern check (IPv4)
+    static const std::regex ipRegex(
+        R"(^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$)");
+    if(std::regex_match(host, ipRegex))
     {
-        return true; // Valid IPv4 address
+        return true;
     }
 
     // Validate as domain name (basic RFC check)
-    QRegularExpression domainRegex("^[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?)*$");
-    if (!domainRegex.match(host).hasMatch())
+    static const std::regex domainRegex(
+        R"(^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*$)");
+    if(!std::regex_match(host, domainRegex))
     {
         return false;
     }
 
     // Check for invalid domain patterns
-    if (host.contains("..") || host.startsWith(".") || host.endsWith(".") ||
-        host.startsWith("-") || host.endsWith("-"))
+    if(host.find("..") != std::string::npos ||
+       host.front() == '.' || host.back() == '.' ||
+       host.front() == '-' || host.back() == '-')
     {
         return false;
     }

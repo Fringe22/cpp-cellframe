@@ -21,32 +21,13 @@ list(FILTER HEADERS EXCLUDE REGEX "Test/.*")
 
 target_sources(${PROJECT_NAME} PRIVATE ${SOURCES} ${HEADERS})
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) 
+target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Core5Compat
     dap_chain_common
 )
 
-if(NOT IOS)
-    enable_testing()
-
-    # Add tests based on TEST_GROUPS
-    if(WALLET_TEST_ENABLED)
-        if("${TEST_GROUPS}" STREQUAL "all")
-            set(ENABLE_DAPTYPES ON)
-        else()
-            string(FIND "${TEST_GROUPS}" "DapTypes" DAPTYPES_FOUND)
-            if(NOT ${DAPTYPES_FOUND} EQUAL -1)
-                set(ENABLE_DAPTYPES ON)
-            endif()
-        endif()
-
-        if(ENABLE_DAPTYPES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test")
-            message(STATUS "Adding DapTypes tests")
-            add_subdirectory(Test DapTypes_Test_build)
-        endif()
-    endif()
+if(NOT IOS AND TESTS_ENABLED AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test")
+    message(STATUS "Adding DapTypes tests")
+    add_subdirectory(Test DapTypes_Test_build)
 endif()

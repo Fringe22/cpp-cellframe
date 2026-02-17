@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <functional>
 #include <QObject>
@@ -100,14 +101,14 @@ private slots:
      * @param headers Response headers
      * @param status HTTP status code
      */
-    void onHttpResponse(const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status);
+    void onHttpResponse(const void *data, size_t dataSize, const std::map<std::string, std::string> &headers, int status);
 
     /**
      * @brief Handle HTTP error callback
      * @param errorCode Error code
      * @param errorMsg Error message
      */
-    void onHttpError(int errorCode, const QString &errorMsg);
+    void onHttpError(int errorCode, const std::string &errorMsg);
 
     /**
      * @brief Handle timeout callback
@@ -122,7 +123,7 @@ private slots:
 private:
     // Temporary data for callbacks
     QByteArray m_tempResponseData;
-    QMap<QString, QString> m_tempResponseHeaders;
+    std::map<std::string, std::string> m_tempResponseHeaders;
     int m_tempResponseStatus = 0;
     int m_tempErrorCode = 0;
     QString m_tempErrorMsg;
