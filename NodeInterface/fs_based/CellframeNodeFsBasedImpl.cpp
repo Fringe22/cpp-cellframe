@@ -1,36 +1,25 @@
 #include "CellframeNodeFsBasedImpl.h"
 
 #include <iostream>
-
 #include <filesystem>
 #include <stdlib.h>
 #include <regex>
 #include <sstream>
 #include <memory>
+#include <cstdio>
+#include <array>
+#include <numeric>
 
-#ifndef Q_OS_IOS
-#include <QProcess>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
 #endif
 
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonArray>
 #include "CellframeNodeHttpClient.h"
 
 namespace fs = dap_fs;
 
 namespace cellframe_node
 {
-    template <typename InIt>
-    QStringList fromStdStringContainer(InIt begin_it, InIt end_it)
-    {
-        QStringList output;
-
-        for (auto it = begin_it; it != end_it; ++it)
-            output << QString::fromStdString(*it);
-        return output;
-    }
-
     const char *whitespace_chars = " \t\n\r\f\v";
 
     // trim from end of string (right)
@@ -95,14 +84,14 @@ namespace cellframe_node
         bool inQuotes = false;
 
         auto flushGroup = [&]() {
-            if (!commaGroup.empty())
+            if(!commaGroup.empty())
             {
-                if (commaGroup.size() == 1)
+                if(commaGroup.size() == 1)
                     result.push_back(commaGroup[0]);
                 else
                 {
                     std::string joined = commaGroup[0];
-                    for (size_t i = 1; i < commaGroup.size(); ++i)
+                    for(size_t i = 1; i < commaGroup.size(); ++i)
                         joined += "," + commaGroup[i];
                     result.push_back(joined);
                 }
@@ -110,25 +99,25 @@ namespace cellframe_node
             }
         };
 
-        for (size_t i = 0; i < str.size(); ++i)
+        for(size_t i = 0; i < str.size(); ++i)
         {
             char c = str[i];
 
-            if (c == '"')
+            if(c == '"')
             {
                 inQuotes = !inQuotes;
                 continue;
             }
 
-            if (inQuotes)
+            if(inQuotes)
             {
                 token += c;
                 continue;
             }
 
-            if (c == ',')
+            if(c == ',')
             {
-                if (!token.empty())
+                if(!token.empty())
                 {
                     commaGroup.push_back(token);
                     token.clear();
@@ -136,9 +125,9 @@ namespace cellframe_node
                 continue;
             }
 
-            if (std::isspace(c))
+            if(std::isspace(c))
             {
-                if (!token.empty())
+                if(!token.empty())
                 {
                     commaGroup.push_back(token);
                     token.clear();
@@ -150,7 +139,7 @@ namespace cellframe_node
             token += c;
         }
 
-        if (!token.empty())
+        if(!token.empty())
         {
             commaGroup.push_back(token);
         }
@@ -180,76 +169,156 @@ namespace cellframe_node
             });
     }
 
-    std::string callShellCommandForStdout(std::string bin, std::vector<std::string> params)
+    // JSON-RPC protocol version
+    static const std::string JSONRPC_VERSION = "2";
+
+    /**
+     * @brief Escape a string for JSON embedding
+     */
+    static std::string jsonEscape(const std::string &s)
     {
-    #ifndef Q_OS_IOS
-        QProcess process;
-        process.setProgram(QString::fromStdString(bin));
-        process.setArguments(fromStdStringContainer(params.begin(), params.end()));
-        process.start();
-
-        if (!process.waitForFinished(180000))
-            qWarning() << "Shell command timeout. Error:" << process.errorString() << "Code:" << process.error();
-
-        QByteArray res = process.readAllStandardOutput();
-        return std::string(res.data(), res.size());
-    #endif
-        return "";
+        std::string result;
+        result.reserve(s.size() + 10);
+        for(char c : s)
+        {
+            switch(c)
+            {
+                case '"':  result += "\\\""; break;
+                case '\\': result += "\\\\"; break;
+                case '\n': result += "\\n";  break;
+                case '\r': result += "\\r";  break;
+                case '\t': result += "\\t";  break;
+                default:   result += c;      break;
+            }
+        }
+        return result;
     }
 
+    /**
+     * @brief Run a shell command and capture stdout via popen
+     */
+    std::string callShellCommandForStdout(const std::string &bin, const std::vector<std::string> &params)
+    {
+#if defined(__APPLE__) && TARGET_OS_IOS
+        (void)bin;
+        (void)params;
+        return "";
+#else
+        // Build command string with quoted arguments
+        std::string cmd = "\"" + bin + "\"";
+        for(const auto &p : params)
+        {
+            cmd += " \"" + p + "\"";
+        }
+
+        FILE *pipe = popen(cmd.c_str(), "r");
+        if(!pipe)
+        {
+            fprintf(stderr, "callShellCommandForStdout: Failed to run command: %s\n", cmd.c_str());
+            return "";
+        }
+
+        std::string result;
+        std::array<char, 4096> buffer;
+        while(fgets(buffer.data(), buffer.size(), pipe) != nullptr)
+        {
+            result += buffer.data();
+        }
+
+        int status = pclose(pipe);
+        if(status != 0)
+        {
+            fprintf(stderr, "callShellCommandForStdout: Command exited with status %d\n", status);
+        }
+        return result;
+#endif
+    }
+
+    /**
+     * @brief Build JSON-RPC request and send via HTTP
+     */
     std::string callNodeRPCCommand(std::vector<std::string> params,
                                    const std::string uri,
                                    bool is_unix_socket,
                                    const std::string auth_key)
     {
-        QString method_name = QString::fromStdString(params[0]);
+        (void)auth_key;
+        std::string method_name = params[0];
         static int cmd_id = 0;
 
-        QJsonObject request_obj;
-        request_obj["method"] = method_name;
-        request_obj["params"] = [&params]()
-        {QJsonArray jsonobj = {QString::fromStdString(join(params, ";"))}; return jsonobj; }();
-        request_obj["id"] = cmd_id;
-        request_obj["version"] = "2";
+        std::string joinedParams = join(params, ";");
 
-        std::string response = CellframeNodeHttpClient::postJson(uri, request_obj, is_unix_socket);
+        // Build JSON-RPC request manually
+        std::string json = "{\"method\":\"" + jsonEscape(method_name) + "\","
+            "\"params\":[\"" + jsonEscape(joinedParams) + "\"],"
+            "\"id\":" + std::to_string(cmd_id) + ","
+            "\"version\":\"" + JSONRPC_VERSION + "\"}";
+
+        std::string response = CellframeNodeHttpClient::postJson(uri, json, is_unix_socket);
         cmd_id++;
 
         return response;
     }
 
-    std::string callNodeNewRPCCommand(QVariantMap params,
+    /**
+     * @brief Build new-style JSON-RPC request from key-value map and send via HTTP
+     * Expected map keys: "method", "arguments" (raw JSON string), "subcommand" (optional, comma-separated)
+     */
+    std::string callNodeNewRPCCommand(const std::map<std::string, std::string> &params,
                                       const std::string uri,
                                       bool is_unix_socket,
                                       const std::string auth_key)
     {
+        (void)auth_key;
         static int cmd_id = 0;
 
-        QJsonObject request_obj;
-        request_obj["method"] = params.value("method").toString();
-        request_obj["arguments"] = QJsonDocument::fromJson(params.value("arguments").toByteArray()).object();
-        request_obj["id"] = cmd_id;
-        request_obj["version"] = "2";
-
-        if (!params.value("subcommand").isNull())
+        auto getParam = [&params](const std::string &key) -> std::string
         {
-            QStringList subcommands = params.value("subcommand").toString().split(",");
-            if (subcommands.length() > 1)
+            auto it = params.find(key);
+            return (it != params.end()) ? it->second : std::string();
+        };
+
+        std::string method = getParam("method");
+        std::string arguments = getParam("arguments");
+        std::string subcommand = getParam("subcommand");
+
+        // Build JSON-RPC request
+        std::string json = "{\"method\":\"" + jsonEscape(method) + "\"";
+
+        // Arguments is raw JSON, include as-is
+        if(!arguments.empty())
+        {
+            json += ",\"arguments\":" + arguments;
+        }
+
+        json += ",\"id\":" + std::to_string(cmd_id);
+        json += ",\"version\":\"" + JSONRPC_VERSION + "\"";
+
+        // Handle subcommand (single or comma-separated array)
+        if(!subcommand.empty())
+        {
+            size_t commaPos = subcommand.find(',');
+            if(commaPos != std::string::npos)
             {
-                QJsonArray arrSubcommands;
-                for (const auto &item : subcommands)
+                // Multiple subcommands - build JSON array
+                json += ",\"subcommand\":[";
+                auto subs = tokenize_by(subcommand, SYM_COMMA_SPACES);
+                for(size_t i = 0; i < subs.size(); ++i)
                 {
-                    arrSubcommands.append(item);
+                    if(i > 0) json += ",";
+                    json += "\"" + jsonEscape(subs[i]) + "\"";
                 }
-                request_obj["subcommand"] = arrSubcommands;
+                json += "]";
             }
             else
             {
-                request_obj["subcommand"] = params.value("subcommand").toString();
+                json += ",\"subcommand\":\"" + jsonEscape(subcommand) + "\"";
             }
         }
 
-        std::string response = CellframeNodeHttpClient::postJson(uri, request_obj, is_unix_socket);
+        json += "}";
+
+        std::string response = CellframeNodeHttpClient::postJson(uri, json, is_unix_socket);
         cmd_id++;
 
         return response;
@@ -257,11 +326,11 @@ namespace cellframe_node
 
     bool CellframeNodeFsBasedImpl::nodeInstalled() const
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return true;
 
         // three main binaries
-        if (fs::exists(node_bin_path) &&
+        if(fs::exists(node_bin_path) &&
             fs::exists(node_config_path) &&
             fs::exists(node_tool_path))
         {
@@ -302,12 +371,12 @@ namespace cellframe_node
     */
     CellframeNodeVersion CellframeNodeFsBasedImpl::nodeVersion() const
     {
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return CellframeNodeVersion();
 
         std::string version_stdout;
 
-        if (!m_remoteNode)
+        if(!m_remoteNode)
         {
             version_stdout = callShellCommandForStdout(node_bin_path.generic_string(), {"-version"});
         }
@@ -322,7 +391,7 @@ namespace cellframe_node
         // node version output is "Name, Ver, Build ts, git hash"
         // split by ", "
         std::vector<std::string> version_params = tokenize_by(version_stdout, SYM_COMMA_SPACES);
-        if (version_params.size() < 4)
+        if(version_params.size() < 4)
         {
             return {"", "", "", ""};
         }
@@ -334,18 +403,18 @@ namespace cellframe_node
     */
     bool CellframeNodeFsBasedImpl::nodeServiceLoaded() const
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return true;
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return false;
 
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "service", "status"});
 
-        for (const auto &line : tokenize_by(service_stdout, LINES))
+        for(const auto &line : tokenize_by(service_stdout, LINES))
         {
-            if (line.find("service:") == std::string::npos)
+            if(line.find("service:") == std::string::npos)
                 continue;
-            if (line.find("enabled") != std::string::npos)
+            if(line.find("enabled") != std::string::npos)
                 return true;
             else
                 return false;
@@ -358,18 +427,18 @@ namespace cellframe_node
     */
     bool CellframeNodeFsBasedImpl::nodeRunning() const
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return true;
-        if (!nodeInstalled())
-            return "";
+        if(!nodeInstalled())
+            return false;
 
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "service", "status"});
 
-        for (const auto &line : tokenize_by(service_stdout, LINES))
+        for(const auto &line : tokenize_by(service_stdout, LINES))
         {
-            if (line.find("process:") == std::string::npos)
+            if(line.find("process:") == std::string::npos)
                 continue;
-            if (line.find("running") != std::string::npos)
+            if(line.find("running") != std::string::npos)
                 return true;
             else
                 return false;
@@ -382,21 +451,21 @@ namespace cellframe_node
     */
     std::vector<CellframeNodeNetwork> CellframeNodeFsBasedImpl::networks() const
     {
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return std::vector<CellframeNodeNetwork>();
 
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "net_list"});
 
         // parse output format : name: netname state: on|off
         std::vector<CellframeNodeNetwork> result;
-        for (const auto &line : tokenize_by(service_stdout, LINES))
+        for(const auto &line : tokenize_by(service_stdout, LINES))
         {
             auto re = std::regex("name:\\s+(\\w+)\\s+state:(\\w+)");
             std::smatch matches;
-            if (!std::regex_search(line, matches, re))
+            if(!std::regex_search(line, matches, re))
                 continue;
-            if (matches.size() != 3)
-                continue; // fist is full, second is name, third is value
+            if(matches.size() != 3)
+                continue; // first is full, second is name, third is value
             result.push_back({matches[1], matches[2] == "on" ? true : false});
         }
         return result;
@@ -407,11 +476,11 @@ namespace cellframe_node
     */
     std::string CellframeNodeFsBasedImpl::configValue(const std::string &config,
                                                       const std::string &group,
-                                                      const std::string &param) const // get configured network list
+                                                      const std::string &param) const
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return "";
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return "";
 
         std::string config_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "config", config, group, param, "get"});
@@ -427,11 +496,11 @@ namespace cellframe_node
     std::string CellframeNodeFsBasedImpl::setConfigValue(const std::string &config,
                                                          const std::string &group,
                                                          const std::string &param,
-                                                         const std::string &value) const // set value in config
+                                                         const std::string &value) const
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return "";
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return "";
 
         std::string config_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "config", config, group, param, "ensure", value});
@@ -448,13 +517,13 @@ namespace cellframe_node
     {
         auto re = std::regex("\\[([^,]+),?\\]"); // get first address from array
         std::smatch matches;
-        if (!std::regex_search(array, matches, re))
+        if(!std::regex_search(array, matches, re))
         {
-            if (found)
+            if(found)
                 *found = false;
             return "";
         } // bad configuration
-        if (found)
+        if(found)
             *found = true;
 
         return matches[1];
@@ -471,29 +540,29 @@ namespace cellframe_node
         std::string listen_path = node->configValue("cellframe-node", "cli-server", "listen-path");
         bool parsed = false;
 
-        // IMPORTANT: HttpClient only supports TCP connections, not Unix sockets
-        // Always prefer TCP (listen-address) over Unix socket (listen-path) for HTTP clients
-        if (!listen_address.empty())
+        // HttpClient only supports TCP connections, not Unix sockets
+        if(!listen_address.empty())
         {
             std::string path = get_first_from_config_array(listen_address, &parsed);
-            if (!parsed)
+            if(!parsed)
             {
                 return "";
             }
             node_rpc_addr = "http://" + path;
             *is_unix_socket = false;
         }
-        else if (!listen_path.empty())
+        else if(!listen_path.empty())
         {
             // Fallback to Unix socket only if no TCP address available
             std::string path = get_first_from_config_array(listen_path, &parsed);
-            if (!parsed)
+            if(!parsed)
             {
                 return "";
             }
             node_rpc_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / path)).generic_string();
             *is_unix_socket = true;
-            qWarning() << "get_node_rpc_address: WARNING - Using Unix socket but HttpClient doesn't support it! addr =" << QString::fromStdString(node_rpc_addr);
+            fprintf(stderr, "get_node_rpc_address: WARNING - Using Unix socket but HttpClient doesn't support it! addr = %s\n",
+                    node_rpc_addr.c_str());
         }
         else
         {
@@ -508,15 +577,14 @@ namespace cellframe_node
     */
     std::string CellframeNodeFsBasedImpl::nodeCommand(const std::string &cmd, bool jsonrpc)
     {
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return "";
-        if (!nodeRunning())
+        if(!nodeRunning())
             return "";
 
-        if (!jsonrpc)
+        if(!jsonrpc)
         {
             std::string cli_stdout = callShellCommandForStdout(node_cli_path.generic_string(), tokenize_by(cmd, SPACES));
-            //        std::cout << "===== Node CLI command result: " << cli_stdout <<  std::endl;
             return cli_stdout;
         }
         else
@@ -525,24 +593,22 @@ namespace cellframe_node
             std::string addr = m_node_rpc_addr.empty() ? get_node_rpc_address(this, node_maincfg_relative_path, &is_unix_socket)
                                                        : m_node_rpc_addr;
             std::string rpc_out = callNodeRPCCommand(tokenize_by(cmd, SPACES), addr, is_unix_socket, "");
-            //        std::cout << "===== Node RPC-CLI command: "<<cmd<<"\n result: " << rpc_out <<  std::endl;
             return rpc_out;
         }
         return "";
     }
 
-    std::string CellframeNodeFsBasedImpl::nodeCommand_MAP(const QVariantMap &cmd_map)
+    std::string CellframeNodeFsBasedImpl::nodeCommand_MAP(const std::map<std::string, std::string> &cmd_map)
     {
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return "";
-        if (!nodeRunning())
+        if(!nodeRunning())
             return "";
 
         bool is_unix_socket = false;
         std::string addr = m_node_rpc_addr.empty() ? get_node_rpc_address(this, node_maincfg_relative_path, &is_unix_socket)
                                                    : m_node_rpc_addr;
         std::string rpc_out = callNodeNewRPCCommand(cmd_map, addr, is_unix_socket, "");
-        //        std::cout << "===== Node RPC-CLI command: "<<cmd<<"\n result: " << rpc_out <<  std::endl;
         return rpc_out;
     }
 
@@ -551,11 +617,10 @@ namespace cellframe_node
     */
     std::string CellframeNodeFsBasedImpl::toolCommand(const std::string &cmd)
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return "";
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return "";
-        // std::cout << "===== toolCommand. CMD: " << cmd << std::endl;
         return callShellCommandForStdout(node_tool_path.generic_string(), tokenize_by(cmd, SPACES));
     }
 
@@ -564,11 +629,10 @@ namespace cellframe_node
     */
     std::string CellframeNodeFsBasedImpl::configCommand(const std::string &cmd)
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return "";
-        if (!nodeInstalled())
+        if(!nodeInstalled())
             return "";
-        // std::cout << "===== configCommand. CMD: " << cmd << std::endl;
         return callShellCommandForStdout(node_config_path.generic_string(), tokenize_by(cmd, SPACES));
     }
 
@@ -577,7 +641,7 @@ namespace cellframe_node
     */
     bool CellframeNodeFsBasedImpl::nodeServiceLoad()
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return true;
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "service", "enable"});
         return service_stdout.find("enabled") != std::string::npos;
@@ -588,7 +652,7 @@ namespace cellframe_node
     */
     bool CellframeNodeFsBasedImpl::nodeServiceUnload()
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return false;
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "service", "disable"});
         return service_stdout.find("disabled") != std::string::npos;
@@ -599,7 +663,7 @@ namespace cellframe_node
     */
     bool CellframeNodeFsBasedImpl::nodeProcessStart()
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return true;
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "service", "start"});
         return service_stdout.find("started") != std::string::npos;
@@ -610,14 +674,14 @@ namespace cellframe_node
     */
     bool CellframeNodeFsBasedImpl::nodeProcessStop()
     {
-        if (m_remoteNode)
+        if(m_remoteNode)
             return false;
         std::string service_stdout = callShellCommandForStdout(node_config_path.generic_string(), {"-e", "service", "stop"});
         return service_stdout.find("stoped") != std::string::npos;
     }
 
     /*
-        reques a notification channel object to recieve notify events
+        request a notification channel object to receive notify events
     */
     std::shared_ptr<notify::CellframeNotificationChannel> CellframeNodeFsBasedImpl::openNotificationChannel()
     {
@@ -631,21 +695,21 @@ namespace cellframe_node
         bool parsed = false;
         int port = 0;
         std::string addr_string = get_first_from_config_array(raw_addr_string, &parsed);
-        if (!parsed)
+        if(!parsed)
         {
-            qDebug() << "Notify: Bad configuration: listen-address";
+            fprintf(stderr, "Notify: Bad configuration: listen-address\n");
             return nullptr;
         }
         std::string node_notification_addr = tokenize_by(addr_string, SYM_COLON)[0];
 
-        if (!is_unix_socket) // get port
+        if(!is_unix_socket) // get port
             port = atoi(tokenize_by(addr_string, SYM_COLON)[1].c_str());
         else // get canonical path to notify pipe
             node_notification_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / node_notification_addr)).generic_string();
 
-        qDebug()<<"NOTIFICATION CONNECT DATA: " << node_notification_addr.c_str() << " : " << port;
+        fprintf(stderr, "NOTIFICATION CONNECT DATA: %s : %d\n", node_notification_addr.c_str(), port);
 
-        if (is_unix_socket)
+        if(is_unix_socket)
             return std::shared_ptr<notify::CellframeNotificationChannel>(new notify::NotificationChannelLocalSocketImpl(node_notification_addr));
 
         return std::shared_ptr<notify::CellframeNotificationChannel>(new notify::NotificationChannelTcpSocketImpl(node_notification_addr, port));

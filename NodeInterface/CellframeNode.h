@@ -4,10 +4,9 @@
 #include <stdlib.h>
 #include <vector>
 #include <string>
+#include <map>
 #include <functional>
 #include <memory>
-#include <QObject>
-#include <QVariantMap>
 
 namespace cellframe_node {
 namespace notify {
@@ -20,7 +19,7 @@ class CellframeNotificationChannel {
         };
         typedef std::function <void(const std::string &data)> notify_callback_t;
         typedef std::function <void(const E_NOTIFY_STATUS &status)> notify_status_callback_t;
-    
+
     public:
         virtual E_NOTIFY_STATUS status() = 0;
         void addNotifyDataCallback(notify_callback_t);
@@ -31,11 +30,11 @@ class CellframeNotificationChannel {
         std::vector <notify_callback_t> m_dataCallbacks = std::vector<notify_callback_t>();
         std::vector <notify_status_callback_t> m_statusCallbacks = std::vector<notify_status_callback_t>();
 
-    protected: 
+    protected:
         void notifyAllCallbacks(const std::string &data);
         void notifyStatusCallbacks(const E_NOTIFY_STATUS &status);
 };
-    
+
 } // namespace notify
 
 struct CellframeNodeNetwork {
@@ -50,30 +49,29 @@ struct CellframeNodeVersion {
     std::string commit;
 };
 
-class ICellframeNode : public QObject {
-    Q_OBJECT
-
+class ICellframeNode {
     public:
+        virtual ~ICellframeNode() = default;
+
     //read-only methods
-        virtual bool nodeInstalled() const = 0; //check installation of node package
-        virtual CellframeNodeVersion nodeVersion() const = 0; //get node version string
-        virtual bool nodeServiceLoaded() const = 0; //check if node is loaded for autostart
-        virtual bool nodeRunning() const = 0;       //check if node process is running
-        virtual std::vector<CellframeNodeNetwork> networks() const = 0; //get configured network list
+        virtual bool nodeInstalled() const = 0;
+        virtual CellframeNodeVersion nodeVersion() const = 0;
+        virtual bool nodeServiceLoaded() const = 0;
+        virtual bool nodeRunning() const = 0;
+        virtual std::vector<CellframeNodeNetwork> networks() const = 0;
         virtual std::string configValue(const std::string &config,
                                                               const std::string &group,
-                                                              const std::string &param) const = 0; //get param value from config
+                                                              const std::string &param) const = 0;
         virtual std::string setConfigValue(const std::string &config,
                                         const std::string &group,
                                         const std::string &param,
-                                        const std::string &value) const = 0; //set param value in config
+                                        const std::string &value) const = 0;
 
     //write and change node state
         virtual std::string nodeCommand(const std::string& cmd, bool jsonrpc = true) = 0;
-        virtual std::string nodeCommand_MAP(const QVariantMap& cmd_map) = 0;
+        virtual std::string nodeCommand_MAP(const std::map<std::string, std::string>& cmd_map) = 0;
         virtual std::string toolCommand(const std::string& cmd) = 0;
         virtual std::string configCommand(const std::string& cmd) = 0;
-
 
     //service commands
         virtual bool nodeServiceLoad() = 0;
@@ -87,6 +85,6 @@ class ICellframeNode : public QObject {
 
 std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_address);
 
-}   //nampespace cellframe_node
+}   //namespace cellframe_node
 
 #endif
