@@ -31,6 +31,7 @@ find_package(OpenSSL REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC
     dap-ui-fs
     dap-node-globals
+    dap-log-cpp
     httpclient
     OpenSSL::SSL
     OpenSSL::Crypto

@@ -15,6 +15,9 @@
 #endif
 
 #include "CellframeNodeHttpClient.h"
+#include <DapLogCpp/DapLog.h>
+
+#define LOG_TAG "CellframeNodeFsBased"
 
 namespace fs = dap_fs;
 
@@ -214,7 +217,7 @@ namespace cellframe_node
         FILE *pipe = popen(cmd.c_str(), "r");
         if(!pipe)
         {
-            fprintf(stderr, "callShellCommandForStdout: Failed to run command: %s\n", cmd.c_str());
+            dapError() << "callShellCommandForStdout: Failed to run command: " << cmd;
             return "";
         }
 
@@ -228,7 +231,7 @@ namespace cellframe_node
         int status = pclose(pipe);
         if(status != 0)
         {
-            fprintf(stderr, "callShellCommandForStdout: Command exited with status %d\n", status);
+            dapWarning() << "callShellCommandForStdout: Command exited with status " << status;
         }
         return result;
 #endif
@@ -561,8 +564,8 @@ namespace cellframe_node
             }
             node_rpc_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / path)).generic_string();
             *is_unix_socket = true;
-            fprintf(stderr, "get_node_rpc_address: WARNING - Using Unix socket but HttpClient doesn't support it! addr = %s\n",
-                    node_rpc_addr.c_str());
+            dapWarning() << "get_node_rpc_address: WARNING - Using Unix socket but HttpClient doesn't support it! addr = "
+                << node_rpc_addr;
         }
         else
         {
@@ -697,7 +700,7 @@ namespace cellframe_node
         std::string addr_string = get_first_from_config_array(raw_addr_string, &parsed);
         if(!parsed)
         {
-            fprintf(stderr, "Notify: Bad configuration: listen-address\n");
+            dapError() << "Notify: Bad configuration: listen-address";
             return nullptr;
         }
         std::string node_notification_addr = tokenize_by(addr_string, SYM_COLON)[0];
@@ -707,7 +710,7 @@ namespace cellframe_node
         else // get canonical path to notify pipe
             node_notification_addr = fs::weakly_canonical(fs::path(node_maincfg_relative_path / node_notification_addr)).generic_string();
 
-        fprintf(stderr, "NOTIFICATION CONNECT DATA: %s : %d\n", node_notification_addr.c_str(), port);
+        dapDebug() << "NOTIFICATION CONNECT DATA: " << node_notification_addr << " : " << port;
 
         if(is_unix_socket)
             return std::shared_ptr<notify::CellframeNotificationChannel>(new notify::NotificationChannelLocalSocketImpl(node_notification_addr));

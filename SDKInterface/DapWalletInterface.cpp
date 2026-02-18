@@ -1,9 +1,12 @@
 #include "DapWalletInterface.h"
 #include "dap_sign.h"
+#include <DapLogCpp/DapLog.h>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
 #include <algorithm>
+
+#define LOG_TAG "DapWalletInterface"
 
 const std::map<std::string, uint64_t> DapWalletInterface::NETWORKS_ID = {
     {"Backbone", 0x0404202200000000},
@@ -109,7 +112,7 @@ std::string DapWalletInterface::getWalletList(const std::vector<std::string> &pa
             std::string status = getWalletStatus(filePath);
             if(status == "Invalid")
             {
-                fprintf(stderr, "Wallet %s has a problem. Status: %s\n", key.c_str(), status.c_str());
+                dapWarning() << "Wallet" << key << "has a problem. Status:" << status;
                 continue;
             }
 
@@ -220,13 +223,13 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
 
     if(l_sig_type.type == SIG_TYPE_NULL)
     {
-        fprintf(stderr, "Invalid signature type '%s', you can use the following: %s\n", s_wallet_sign_type, dap_sign_get_str_recommended_types());
+        dapError() << "Invalid signature type '" << s_wallet_sign_type << "', you can use the following:" << dap_sign_get_str_recommended_types();
         return std::make_pair(false, std::string("Invalid signature type"));
     }
 
     if(dap_sign_type_is_deprecated(l_sig_type))
     {
-        fprintf(stderr, "Tesla, picnic, bliss algorithms is not supported, please, use another variant: %s\n", dap_sign_get_str_recommended_types());
+        dapError() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
         return std::make_pair(false, std::string("Tesla, picnic, bliss algorithms is not supported"));
     }
 
@@ -235,7 +238,7 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
     {
         if(signList.size() < 2)
         {
-            fprintf(stderr, "For multi-signature wallet, at least 2 signature types must be specified\n");
+            dapError() << "For multi-signature wallet, at least 2 signature types must be specified";
             return std::make_pair(false, std::string("For multi-signature wallet, at least 2 signature types must be specified"));
         }
 
@@ -257,13 +260,13 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
             l_types[l_count_signs] = dap_sign_type_from_str(trimmed.c_str());
             if(l_types[l_count_signs].type == SIG_TYPE_NULL)
             {
-                fprintf(stderr, "Invalid signature type '%s', you can use the following: %s\n", trimmed.c_str(), dap_sign_get_str_recommended_types());
+                dapError() << "Invalid signature type '" << trimmed << "', you can use the following:" << dap_sign_get_str_recommended_types();
                 return std::make_pair(false, std::string("Invalid signature type: ") + trimmed);
             }
 
             if(dap_sign_type_is_deprecated(l_types[l_count_signs]))
             {
-                fprintf(stderr, "Tesla, picnic, bliss algorithms is not supported, please, use another variant: %s\n", dap_sign_get_str_recommended_types());
+                dapError() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
                 return std::make_pair(false, std::string("Deprecated algorithm not supported: ") + trimmed);
             }
 
@@ -289,14 +292,14 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
                 l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
                 if(!l_seed)
                 {
-                    fprintf(stderr, "Memory allocation error.\n");
+                    dapError() << "Memory allocation error.";
                     return std::make_pair(false, std::string("Memory allocation error."));
                 }
                 dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
             }
             else
             {
-                fprintf(stderr, "Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>\n");
+                dapError() << "Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
                 return std::make_pair(false, std::string("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
             }
         }
@@ -329,14 +332,14 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
             l_seed = DAP_NEW_Z_SIZE(uint8_t, l_seed_size + 1);
             if(!l_seed)
             {
-                fprintf(stderr, "Memory allocation error.\n");
+                dapError() << "Memory allocation error.";
                 return std::make_pair(false, std::string("Memory allocation error."));
             }
             dap_hex2bin(l_seed, l_seed_hash_str + 2, l_restore_str_size - 2);
         }
         else
         {
-            fprintf(stderr, "Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>\n");
+            dapError() << "Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>";
             return std::make_pair(false, std::string("Restored hash is invalid or too short, wallet is not created. Please use -seed 0x<hex_value>"));
         }
 
@@ -348,11 +351,11 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
 
     if(l_wallet)
     {
-        fprintf(stderr, "Wallet %s has been created.\n", walletName.c_str());
+        dapInfo() << "Wallet" << walletName << "has been created.";
         return std::make_pair(true, walletName);
     }
 
-    fprintf(stderr, "Failed to create a wallet. %s\n", walletName.c_str());
+    dapError() << "Failed to create a wallet." << walletName;
     return std::make_pair(false, std::string("Failed to create a wallet."));
 }
 
@@ -416,7 +419,7 @@ bool DapWalletInterface::addPasswordWallet(const std::string &walletPath, const 
 {
     if(walletPath.empty() || walletName.empty() || password.empty())
     {
-        fprintf(stderr, "[addPasswordWallet] there is not enough data to add a password.\n");
+        dapError() << "[addPasswordWallet] there is not enough data to add a password.";
         return false;
     }
 
@@ -427,7 +430,7 @@ bool DapWalletInterface::addPasswordWallet(const std::string &walletPath, const 
     dap_chain_wallet_t *s_wallet = dap_chain_wallet_open_file(s_wallet_path, NULL, NULL);
     if(!s_wallet)
     {
-        fprintf(stderr, "[addPasswordWallet] Can't open wallet %s\n", s_wallet_path);
+        dapError() << "[addPasswordWallet] Can't open wallet" << s_wallet_path;
         return false;
     }
     bool resultStatus = false;
@@ -444,7 +447,7 @@ bool DapWalletInterface::removePasswordWallet(const std::string &walletPath, con
 {
     if(walletPath.empty() || walletName.empty() || password.empty())
     {
-        fprintf(stderr, "[removePasswordWallet] there is not enough data to add a password.\n");
+        dapError() << "[removePasswordWallet] there is not enough data to add a password.";
         return false;
     }
 
@@ -455,7 +458,7 @@ bool DapWalletInterface::removePasswordWallet(const std::string &walletPath, con
     dap_chain_wallet_t *s_wallet = dap_chain_wallet_open_file(s_wallet_path, s_wallet_password, NULL);
     if(!s_wallet)
     {
-        fprintf(stderr, "[removePasswordWallet] Can't open wallet %s\n", s_wallet_path);
+        dapError() << "[removePasswordWallet] Can't open wallet" << s_wallet_path;
         return false;
     }
     bool resultStatus = false;
@@ -475,7 +478,7 @@ dap_enc_key_t *DapWalletInterface::getWalletKey(const std::string &walletName, c
     dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(walletName.c_str(), walletPath.c_str(), NULL);
     if(!l_wallet)
     {
-        fprintf(stderr, "Can't open wallet %s\tpath: %s\n", walletName.c_str(), walletPath.c_str());
+        dapError() << "Can't open wallet" << walletName << "path:" << walletPath;
         return s_key;
     }
 
@@ -513,7 +516,7 @@ std::string DapWalletInterface::getWalletPublicKeyHash(const std::string &wallet
         }
         else
         {
-            fprintf(stderr, "Failed to get public key hash from wallet %s\n", walletName.c_str());
+            dapError() << "Failed to get public key hash from wallet" << walletName;
         }
         dap_chain_wallet_close(l_wallet);
     }
@@ -525,17 +528,17 @@ std::string DapWalletInterface::getWalletPublicKeyHash(const std::string &wallet
         if(fs::exists(fullPath))
         {
             // File exists but couldn't open - likely password protected
-            fprintf(stderr, "Wallet %s is password protected, skipping public key extraction\n", walletName.c_str());
+            dapWarning() << "Wallet" << walletName << "is password protected, skipping public key extraction";
         }
         else
         {
             if(res != 0)
             {
-                fprintf(stderr, "Cannot open wallet %s at path %s - error code: %u\n", walletName.c_str(), walletPath.c_str(), res);
+                dapError() << "Cannot open wallet" << walletName << "at path" << walletPath << "- error code:" << res;
             }
             else
             {
-                fprintf(stderr, "Wallet file not found: %s\n", fullPath.c_str());
+                dapError() << "Wallet file not found:" << fullPath;
             }
         }
     }
@@ -558,11 +561,11 @@ std::string DapWalletInterface::getWalletPublicKeyStr(const std::string &walletN
         {
             result = std::string(l_pkey_str);
             DAP_DELETE(l_pkey_str);
-            fprintf(stderr, "Successfully extracted public key string from wallet %s\n", walletName.c_str());
+            dapInfo() << "Successfully extracted public key string from wallet" << walletName;
         }
         else
         {
-            fprintf(stderr, "Failed to get public key string from wallet %s\n", walletName.c_str());
+            dapError() << "Failed to get public key string from wallet" << walletName;
         }
         dap_chain_wallet_close(l_wallet);
     }
@@ -573,17 +576,17 @@ std::string DapWalletInterface::getWalletPublicKeyStr(const std::string &walletN
 
         if(fs::exists(fullPath))
         {
-            fprintf(stderr, "Wallet %s is password protected, skipping public key extraction\n", walletName.c_str());
+            dapWarning() << "Wallet" << walletName << "is password protected, skipping public key extraction";
         }
         else
         {
             if(res != 0)
             {
-                fprintf(stderr, "Cannot open wallet %s at path %s - error code: %u\n", walletName.c_str(), walletPath.c_str(), res);
+                dapError() << "Cannot open wallet" << walletName << "at path" << walletPath << "- error code:" << res;
             }
             else
             {
-                fprintf(stderr, "Wallet file not found: %s\n", fullPath.c_str());
+                dapError() << "Wallet file not found:" << fullPath;
             }
         }
     }
@@ -596,7 +599,7 @@ std::string DapWalletInterface::getPublicKeyHashFromAddress(const std::string &a
     dap_chain_addr_t *l_addr = dap_chain_addr_from_str(address.c_str());
     if(!l_addr)
     {
-        fprintf(stderr, "Cannot parse address %s\n", address.c_str());
+        dapError() << "Cannot parse address" << address;
         return std::string();
     }
 
