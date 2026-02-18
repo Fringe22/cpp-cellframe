@@ -1,6 +1,8 @@
 #include "CellframeNodeHttpClient.h"
-#include <cstdio>
+#include <DapLogCpp/DapLog.h>
 #include <chrono>
+
+#define LOG_TAG "CellframeNodeHttpClient"
 
 // Static member definitions
 std::atomic<bool> CellframeNodeHttpClient::s_shuttingDown{false};
@@ -22,14 +24,14 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
     bool externalShutdown = (s_externalShutdownChecker && s_externalShutdownChecker());
     if(s_shuttingDown.load() || externalShutdown)
     {
-        fprintf(stderr, "CellframeNodeHttpClient: Aborting HTTP request - application is shutting down\n");
+        dapWarning() << "Aborting HTTP request - application is shutting down";
         return std::string();
     }
 
     // Unix sockets not supported
     if(isUnixSocket)
     {
-        fprintf(stderr, "CellframeNodeHttpClient: Unix sockets are not supported by HttpClient. URI: %s\n", uri.c_str());
+        dapWarning() << "Unix sockets are not supported by HttpClient. URI:" << uri;
         return std::string();
     }
 
@@ -43,7 +45,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
     // Parse protocol
     if(uriStr.find("https://") == 0)
     {
-        fprintf(stderr, "CellframeNodeHttpClient: HTTPS not supported, using HTTP\n");
+        dapWarning() << "HTTPS not supported, using HTTP";
         port = 80;
         uriStr = uriStr.substr(8);
     }
@@ -85,7 +87,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
     // Check if request is too large
     if(jsonData.size() > 50 * 1024 * 1024)
     {
-        fprintf(stderr, "CellframeNodeHttpClient: Request data is very large: %zu bytes\n", jsonData.size());
+        dapWarning() << "Request data is very large:" << jsonData.size() << "bytes";
     }
 
     // Set up wait context for blocking on async request
@@ -114,7 +116,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
             }
             else
             {
-                fprintf(stderr, "CellframeNodeHttpClient: Empty response data, status: %d\n", status);
+                dapDebug() << "Empty response data, status:" << status;
             }
             self->m_tempResponseHeaders = headers;
             self->m_tempRequestCompleted = true;
@@ -127,7 +129,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
         },
         [self, &waitCtx](int errorCode, const std::string &errorMsg)
         {
-            fprintf(stderr, "CellframeNodeHttpClient: HTTP error: %d %s\n", errorCode, errorMsg.c_str());
+            dapError() << "HTTP error:" << errorCode << errorMsg;
             self->m_tempErrorCode = errorCode;
             self->m_tempErrorMsg = errorMsg;
             self->m_tempRequestError = true;
@@ -151,14 +153,14 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
 
         if(!completed && !waitCtx.done)
         {
-            fprintf(stderr, "CellframeNodeHttpClient: Request timeout after 90 seconds\n");
+            dapWarning() << "Request timeout after 90 seconds";
             m_tempRequestError = true;
             m_tempRequestCompleted = true;
         }
         else if(!waitCtx.done && (s_shuttingDown.load() ||
                 (s_externalShutdownChecker && s_externalShutdownChecker())))
         {
-            fprintf(stderr, "CellframeNodeHttpClient: Aborting request due to application shutdown\n");
+            dapWarning() << "Aborting request due to application shutdown";
             m_tempRequestError = true;
             m_tempRequestCompleted = true;
         }
@@ -170,7 +172,7 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
     // Handle errors
     if(m_tempRequestError)
     {
-        fprintf(stderr, "CellframeNodeHttpClient: Request failed with error\n");
+        dapError() << "Request failed with error";
         return std::string();
     }
 
@@ -178,11 +180,11 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const std::str
     {
         if(m_tempResponseStatus >= 200 && m_tempResponseStatus < 300)
         {
-            fprintf(stderr, "CellframeNodeHttpClient: Status OK but response is empty - possible buffer truncation\n");
+            dapWarning() << "Status OK but response is empty - possible buffer truncation";
         }
         else
         {
-            fprintf(stderr, "CellframeNodeHttpClient: Empty response with status: %d\n", m_tempResponseStatus);
+            dapDebug() << "Empty response with status:" << m_tempResponseStatus;
         }
         return std::string();
     }

@@ -1,6 +1,8 @@
 #include "DapCoin.h"
-#include <cstdio>
+#include <DapLogCpp/DapLog.h>
 #include <cstring>
+
+#define LOG_TAG "DapCoin"
 
 // Static regex definitions (compiled once)
 const std::regex Dap::Coin::REGULAR_VALID_VALUE(R"((?=.*[0-9])(?:\d+|\d*\.\d+)$)");
@@ -12,7 +14,7 @@ namespace Dap
         : m_value(uint256_0)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Construct value = 0\n");
+        dapDebug() << "Construct value = 0";
 #endif
     }
 
@@ -20,15 +22,14 @@ namespace Dap
         : m_value(other)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Construct (other uint256_t) value = %s\n",
-                this->toCoinsString().c_str());
+        dapDebug() << "Construct (other uint256_t) value =" << this->toCoinsString();
 #endif
     }
 
     Coin::Coin(const std::string& str)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] (str) value = %s\n", str.c_str());
+        dapDebug() << "(str) value =" << str;
 #endif
         if(str.find('.') != std::string::npos &&
            (str.find('+') == std::string::npos || str.find('e') == std::string::npos))
@@ -45,16 +46,14 @@ namespace Dap
         : m_value(other.m_value)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Construct (copy) value = %s\n",
-                other.toCoinsString().c_str());
+        dapDebug() << "Construct (copy) value =" << other.toCoinsString();
 #endif
     }
 
     Coin Coin::operator=(const Coin& other)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Assignment other coin = %s\n",
-                other.toCoinsString().c_str());
+        dapDebug() << "Assignment other coin =" << other.toCoinsString();
 #endif
         if(this != &other)
         {
@@ -66,7 +65,7 @@ namespace Dap
     Coin Coin::operator=(const std::string& str)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Assignment str = %s\n", str.c_str());
+        dapDebug() << "Assignment str =" << str;
 #endif
         m_value = dap_uint256_scan_decimal(str.c_str());
         return *this;
@@ -75,11 +74,11 @@ namespace Dap
     Coin Coin::operator=(const double& dec_val)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Assignment double = %f\n", dec_val);
+        dapDebug() << "Assignment double =" << dec_val;
 #endif
         if(dec_val < 0)
         {
-            fprintf(stderr, "[Coin] Value is not valid: %f\n", dec_val);
+            dapError() << "Value is not valid:" << dec_val;
             m_value = uint256_0;
         }
         else
@@ -93,11 +92,11 @@ namespace Dap
     Coin Coin::operator=(const int int_val)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] Assignment int = %d\n", int_val);
+        dapDebug() << "Assignment int =" << int_val;
 #endif
         if(int_val < 0)
         {
-            fprintf(stderr, "[Coin] Value is not valid: %d\n", int_val);
+            dapError() << "Value is not valid:" << int_val;
             m_value = uint256_0;
         }
         else
@@ -111,8 +110,7 @@ namespace Dap
     Coin Coin::operator+(const Coin& other) const
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] the addition operation: %s + %s\n",
-                this->toCoinsString().c_str(), other.toCoinsString().c_str());
+        dapDebug() << "the addition operation:" << this->toCoinsString() << "+" << other.toCoinsString();
 #endif
         uint256_t result;
         SUM_256_256(m_value, other.m_value, &result);
@@ -122,13 +120,12 @@ namespace Dap
     Coin Coin::operator-(const Coin& other) const
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] the subtraction operation: %s - %s\n",
-                this->toCoinsString().c_str(), other.toCoinsString().c_str());
+        dapDebug() << "the subtraction operation:" << this->toCoinsString() << "-" << other.toCoinsString();
 #endif
         uint256_t result;
         if(*this < other)
         {
-            fprintf(stderr, "[Coin] There is no support for negative numbers, the result is zero.\n");
+            dapError() << "There is no support for negative numbers, the result is zero.";
             return uint256_0;
         }
         SUBTRACT_256_256(m_value, other.m_value, &result);
@@ -138,8 +135,7 @@ namespace Dap
     Coin Coin::operator*(const Coin& other) const
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] the multiplication operation: %s * %s\n",
-                this->toCoinsString().c_str(), other.toCoinsString().c_str());
+        dapDebug() << "the multiplication operation:" << this->toCoinsString() << "*" << other.toCoinsString();
 #endif
         uint256_t result;
         MULT_256_COIN(m_value, other.m_value, &result);
@@ -149,12 +145,11 @@ namespace Dap
     Coin Coin::operator/(const Coin& other) const
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] the division operation: %s / %s\n",
-                this->toCoinsString().c_str(), other.toCoinsString().c_str());
+        dapDebug() << "the division operation:" << this->toCoinsString() << "/" << other.toCoinsString();
 #endif
         if(other == uint256_0)
         {
-            fprintf(stderr, "[Coin] An attempt to divide by zero.\n");
+            dapError() << "An attempt to divide by zero.";
             return uint256_0;
         }
         uint256_t result;
@@ -165,13 +160,12 @@ namespace Dap
     Coin Coin::operator*(const int int_val) const
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] the multiplication (int) operation: %s * %d\n",
-                this->toCoinsString().c_str(), int_val);
+        dapDebug() << "the multiplication (int) operation:" << this->toCoinsString() << "*" << int_val;
 #endif
         uint256_t result;
         if(int_val < 0)
         {
-            fprintf(stderr, "[Coin] Value is not valid: %d\n", int_val);
+            dapError() << "Value is not valid:" << int_val;
             result = uint256_0;
         }
         else
@@ -186,13 +180,12 @@ namespace Dap
     Coin Coin::operator/(const int int_val) const
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] the division (int) operation: %s / %d\n",
-                this->toCoinsString().c_str(), int_val);
+        dapDebug() << "the division (int) operation:" << this->toCoinsString() << "/" << int_val;
 #endif
         uint256_t result;
         if(int_val <= 0)
         {
-            fprintf(stderr, "[Coin] Value is not valid: %d\n", int_val);
+            dapError() << "Value is not valid:" << int_val;
             result = uint256_0;
         }
         else
@@ -207,8 +200,7 @@ namespace Dap
     Coin Coin::operator+=(const Coin& other)
     {
 #ifdef IS_DEBUG_COIN
-        fprintf(stderr, "[Coin] addition and assignment operation: %s += %s\n",
-                this->toCoinsString().c_str(), other.toCoinsString().c_str());
+        dapDebug() << "addition and assignment operation:" << this->toCoinsString() << "+=" << other.toCoinsString();
 #endif
         SUM_256_256(m_value, other.m_value, &m_value);
         return *this;
@@ -275,12 +267,12 @@ namespace Dap
     {
         if(datoshi.empty())
         {
-            fprintf(stderr, "[Coin] WARNING: datoshi is empty\n");
+            dapWarning() << "datoshi is empty";
             return;
         }
         if(!std::regex_search(datoshi, REGULAR_VALID_DATOSHI_VALUE))
         {
-            fprintf(stderr, "[Coin] WARNING: Value is not valid. datoshi: %s\n", datoshi.c_str());
+            dapWarning() << "Value is not valid. datoshi:" << datoshi;
             return;
         }
         m_value = dap_uint256_scan_uninteger(datoshi.c_str());
