@@ -1,6 +1,13 @@
 #include "DapWalletInterface.h"
 #include "dap_sign.h"
 
+extern "C" {
+#include "dap_common.h"
+}
+
+#undef LOG_TAG
+#define LOG_TAG "DapWalletInterface"
+
 const QMap<QString, uint64_t> DapWalletInterface::NETWORKS_ID = {{QString("Backbone"), 0x0404202200000000}, {QString("KelVPN"), 0x1807202300000000}, {QString("mileena"), 0x000000000000cccc}, {QString("raiden"), 0x000000000000bbbb}, {QString("riemann"), 0x000000000000dddd}, {QString("subzero"), 0x000000000000acca}};
 
 QJsonArray DapWalletInterface::getWalletList(const QStringList &pathList)
@@ -277,6 +284,7 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
     if(l_wallet)
     {
         qInfo() << "Wallet " << walletName << " has been created.";
+        dap_chain_wallet_close(l_wallet);
         return qMakePair(true, walletName);
     }
 
@@ -659,4 +667,60 @@ bool DapWalletInterface::isSignDeprecated(const std::string &signature)
     }
     dap_sign_type_t sig = dap_sign_type_from_str(signature.c_str());
     return dap_sign_type_is_deprecated(sig);
+}
+
+bool DapWalletInterface::removeFileIfExists(const fs::path &filePath)
+{
+    std::error_code ec;
+    if(!fs::exists(filePath, ec))
+    {
+        log_it(L_DEBUG, "File not found (skipping): %s", filePath.c_str());
+        return true;
+    }
+    if(fs::remove(filePath, ec))
+    {
+        log_it(L_INFO, "Removed: %s", filePath.c_str());
+        return true;
+    }
+    log_it(L_WARNING, "Failed to remove: %s, error: %s", filePath.c_str(), ec.message().c_str());
+    return false;
+}
+
+bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &walletName)
+{
+    if(walletPath.isEmpty() || walletName.isEmpty())
+    {
+        qWarning() << "[deleteWallet] Invalid parameters: walletPath or walletName is empty";
+        return false;
+    }
+
+    std::string stdWalletName = walletName.toStdString();
+    std::string stdWalletPath = walletPath.toStdString();
+
+    // Close wallet via SDK first (if it's open)
+    unsigned int res = 0;
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(stdWalletName.c_str(), stdWalletPath.c_str(), &res);
+    if(l_wallet)
+    {
+        qInfo() << "[deleteWallet] Closing wallet" << walletName << "via SDK before deletion";
+        dap_chain_wallet_close(l_wallet);
+    }
+    else
+    {
+        qDebug() << "[deleteWallet] Wallet" << walletName << "is not open or password protected (code:" << res << "), proceeding with file deletion";
+    }
+
+    // Check if directory exists
+    fs::path dirPath(stdWalletPath);
+    if(!fs::exists(dirPath) || !fs::is_directory(dirPath))
+    {
+        qWarning() << "[deleteWallet] Directory not found:" << walletPath;
+        return false;
+    }
+
+    // Remove the main wallet file: {path}/{name}.dwallet
+    fs::path walletFile = dirPath / (stdWalletName + ".dwallet");
+    bool success = removeFileIfExists(walletFile);
+
+    return success;
 }
