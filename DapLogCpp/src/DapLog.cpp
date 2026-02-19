@@ -47,6 +47,7 @@ DapLogMessage::~DapLogMessage()
             _log_it(m_level, "%s[%s] %s():%d; %s", logLevelStr(m_level), m_tag, m_func, m_line, m_buffer.c_str());
         else
             _log_it(m_level, "%s[%s] %s", logLevelStr(m_level), m_tag, m_buffer.c_str());
+        fflush(stdout);
     }
 }
 
