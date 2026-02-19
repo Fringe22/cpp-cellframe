@@ -9,7 +9,7 @@
 #include <QThreadPool>
 
 #include "CellframeNode.h"
-#include "node_globals/NodeGlobals.h"
+#include "NodeGlobals.h"
 
 class CellframeNodeQmlWrapper : public QObject
 {

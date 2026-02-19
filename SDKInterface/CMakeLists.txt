@@ -29,12 +29,13 @@ target_include_directories(${PROJECT_NAME}
 ) 
 
 target_link_libraries(${PROJECT_NAME}
+    PUBLIC
+    cellframe-node-interface
+    dap-wallet-helpers
     PRIVATE
     dap_core
     dap_crypto
-    cellframe-node-interface
     dap-types
-    cellframe-ui-appservice
     dap_compose
     z
 ) 

@@ -1,6 +1,5 @@
 #include <iostream>
 #include "CellframeNode.h"
-#include "Helpers/CommandKeys.h"
 
 #if (defined (LINUX) || defined (__linux__))
 #include "./os/linux/CellframeNodeLinuxImpl.h"
@@ -30,7 +29,7 @@ std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_addre
 {
 #if (defined (LINUX) || defined (__linux__))
 //        std::cout << "Requested Linux Node interface to "<<node_address<<std::endl;
-    if(node_address == Dap::NodeMode::LOCAL_MODE.toStdString())
+    if(node_address == "local")
     {
         return std::shared_ptr<ICellframeNode> (new CellframeNodeLinuxImpl(node_address));
     }
@@ -40,7 +39,7 @@ std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_addre
 
     #if (defined (_WIN32))
 //        std::cout << "Requested Windows Node interface to "<<node_address<<std::endl;
-    if(node_address == Dap::NodeMode::LOCAL_MODE.toStdString())
+    if(node_address == "local")
     {
         return std::shared_ptr<ICellframeNode> (new CellframeNodeWindowsImpl(node_address));
     }
@@ -50,7 +49,7 @@ std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_addre
 
     #if (defined (Q_OS_MACOS))
 //        std::cout << "Requested MacOS Node interface to "<<node_address<<std::endl;
-        if(node_address == Dap::NodeMode::LOCAL_MODE.toStdString())
+        if(node_address == "local")
         {
             return std::shared_ptr<ICellframeNode> (new CellframeNodeMacosImpl(node_address));
         }
@@ -60,7 +59,7 @@ std::shared_ptr<ICellframeNode> getCellframeNodeInterface(std::string node_addre
 
     #if (defined (Q_OS_IOS))
 //        std::cout << "Requested iOS Node interface to "<<node_address<<std::endl;
-        if(node_address == Dap::NodeMode::LOCAL_MODE.toStdString())
+        if(node_address == "local")
         {
             return std::shared_ptr<ICellframeNode> (new CellframeNodeIosImpl(node_address));
         }
