@@ -1,5 +1,8 @@
 #include "DapWalletInterface.h"
 #include "dap_sign.h"
+#include <cerrno>
+#include <cstring>
+#include <unistd.h>
 
 extern "C" {
 #include "dap_common.h"
@@ -169,6 +172,22 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
         return qMakePair(false, QString("Tesla, picnic, bliss algorithms is not supported"));
     }
 
+    // Check wallet directory accessibility before attempting creation
+    {
+        if(!fs::exists(std_string_walletPath) || !fs::is_directory(std_string_walletPath))
+        {
+            qWarning() << "Wallet directory does not exist: " << walletPath;
+            return qMakePair(false, QString("The wallet directory was not found at path: %1. "
+                "Verify the application is installed correctly or check the configuration.").arg(walletPath));
+        }
+        if(access(s_wallet_path, W_OK) != 0)
+        {
+            qWarning() << "No write permission for wallet directory: " << walletPath;
+            return qMakePair(false, QString("Permission denied: unable to write to the wallet directory %1. "
+                "Check the directory permissions or run the application with appropriate access rights.").arg(walletPath));
+        }
+    }
+
     // Check if this is a multi-signature request
     if(l_sig_type.type == SIG_TYPE_MULTI_CHAINED)
     {
@@ -286,6 +305,29 @@ QPair<bool, QString> DapWalletInterface::createWallet(const QString &walletName,
         qInfo() << "Wallet " << walletName << " has been created.";
         dap_chain_wallet_close(l_wallet);
         return qMakePair(true, walletName);
+    }
+
+    // Provide specific error messages based on failure reason
+    {
+        int savedErrno = errno;
+        if(!fs::exists(std_string_walletPath) || !fs::is_directory(std_string_walletPath))
+        {
+            qWarning() << "Failed to create wallet: directory does not exist: " << walletPath;
+            return qMakePair(false, QString("The wallet directory was not found at path: %1. "
+                "Verify the application is installed correctly or check the configuration.").arg(walletPath));
+        }
+        if(access(s_wallet_path, W_OK) != 0)
+        {
+            qWarning() << "Failed to create wallet: no write permission for directory: " << walletPath;
+            return qMakePair(false, QString("Permission denied: unable to write to the wallet directory %1. "
+                "Check the directory permissions or run the application with appropriate access rights.").arg(walletPath));
+        }
+        if(savedErrno != 0)
+        {
+            QString errMsg = QString(strerror(savedErrno));
+            qWarning() << "Failed to create wallet " << walletName << ": " << errMsg;
+            return qMakePair(false, QString("Failed to create wallet: %1").arg(errMsg));
+        }
     }
 
     qWarning() << "Failed to create a wallet. " << walletName;
