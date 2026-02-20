@@ -5,9 +5,7 @@
 #include <QStandardPaths>
 
 // Additional SDK headers for direct usage
-extern "C" {
 #include "dap_cert.h"
-}
 
 void TestDapCertificateInterface::testCertificateCreation()
 {

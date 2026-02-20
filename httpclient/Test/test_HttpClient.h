@@ -14,12 +14,9 @@
 #include "../HttpClient.h"
 
 // Add headers for dap-sdk initialization
-extern "C"
-{
 #include "dap_common.h"
 #include "dap_events.h"
 #include "dap_client.h"
-}
 
 class TestHttpClient : public QObject
 {

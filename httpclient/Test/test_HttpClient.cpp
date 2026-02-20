@@ -7,9 +7,7 @@
 #include <string>
 #include "test_HttpClient.h"
 
-extern "C" {
-    #include "dap_client_http.h"
-}
+#include "dap_client_http.h"
 
 TestHttpClient::TestHttpClient(QObject *parent)
     : QObject(parent)

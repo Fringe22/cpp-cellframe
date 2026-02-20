@@ -7,7 +7,6 @@
 #include <cstring>
 
 // Include SDK headers
-extern "C" {
 #include "dap_cert.h"
 #include "dap_cert_file.h"
 #include "dap_enc_key.h"
@@ -16,7 +15,6 @@ extern "C" {
 #include "dap_list.h"
 #include "dap_hash.h"
 #include "dap_sign.h"
-}
 
 namespace fs = std::filesystem;
 
