@@ -4,13 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 #include "dap_common.h"
-#ifdef __cplusplus
-}
-#endif
 
 /**
  * @brief Stream-based logging wrapper over Cellframe SDK log_it
