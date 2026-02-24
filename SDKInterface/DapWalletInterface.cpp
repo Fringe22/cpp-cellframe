@@ -160,18 +160,18 @@ std::string DapWalletInterface::getWalletStatus(const fs::path &file)
     {
         if(l_wallet->flags & DAP_WALLET$M_FL_ACTIVE)
         {
-            result = "Active";
+            result = WalletStatusValues::ACTIVE_KEY;
         }
     }
     else
     {
         if(res == 4 || res == 11)
         {
-            result = "non-Active";
+            result = WalletStatusValues::NON_ACTIVE_KEY;
         }
         else if(res != 0)
         {
-            result = "Invalid";
+            result = WalletStatusValues::INVALID_KEY;
         }
     }
     dap_chain_wallet_close(l_wallet);

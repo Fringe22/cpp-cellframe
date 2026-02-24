@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <variant>
+#include <type_traits>
 
 class DapJsonObject;
 class DapJsonArray;
@@ -27,6 +28,11 @@ public:
     DapJsonValue(bool val);
     DapJsonValue(int val);
     DapJsonValue(int64_t val);
+    // On Linux GCC, int64_t = long but qlonglong = long long (distinct types).
+    // Accept long long implicitly when it differs from int64_t.
+    template<typename T, std::enable_if_t<
+        std::is_same_v<T, long long> && !std::is_same_v<long long, int64_t>, int> = 0>
+    DapJsonValue(T val) : DapJsonValue(static_cast<int64_t>(val)) {}
     DapJsonValue(double val);
     DapJsonValue(const char* val);
     DapJsonValue(const std::string& val);

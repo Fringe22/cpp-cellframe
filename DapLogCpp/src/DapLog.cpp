@@ -1,5 +1,22 @@
 #include "DapLogCpp/DapLog.h"
 
+static const char* logLevelStr(enum dap_log_level level)
+{
+    switch(level)
+    {
+    case L_DEBUG:    return " [DBG] ";
+    case L_INFO:     return " [INF] ";
+    case L_NOTICE:   return " [ * ] ";
+    case L_MSG:      return " [MSG] ";
+    case L_DAP:      return " [DAP] ";
+    case L_WARNING:  return " [WRN] ";
+    case L_ATT:      return " [ATT] ";
+    case L_ERROR:    return " [ERR] ";
+    case L_CRITICAL: return " [ ! ] ";
+    default:         return " [???] ";
+    }
+}
+
 DapLogMessage::DapLogMessage(enum dap_log_level level, const char* tag,
                              const char* func, int line)
     : m_level(level)
@@ -26,7 +43,11 @@ DapLogMessage::~DapLogMessage()
 {
     if(!m_flushed && !m_buffer.empty())
     {
-        _log_it(m_func, m_line, m_tag, m_level, "%s", m_buffer.c_str());
+        if(m_func)
+            _log_it(m_level, "%s[%s] %s():%d; %s", logLevelStr(m_level), m_tag, m_func, m_line, m_buffer.c_str());
+        else
+            _log_it(m_level, "%s[%s] %s", logLevelStr(m_level), m_tag, m_buffer.c_str());
+        fflush(stdout);
     }
 }
 

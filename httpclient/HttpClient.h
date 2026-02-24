@@ -8,11 +8,8 @@
 #include <fstream>
 #include <memory>
 
-extern "C"
-{
 #include "dap_client_http.h"
 #include "dap_http_header.h"
-}
 
 /**
  * @brief HttpClient class - pure C++ wrapper for dap-sdk HTTP client

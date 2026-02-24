@@ -16,8 +16,7 @@ extern "C" { typedef struct dap_cert dap_cert_t; }
 // Fallback forward declarations when SDK headers are not visible to this TU
 extern "C" {
     typedef struct dap_cert dap_cert_t;
-    typedef struct dap_enc_key dap_enc_key_t;
-    typedef int dap_enc_key_type_t;
+    typedef struct dap_sign dap_sign_t;
 }
 #endif
 
@@ -76,6 +75,24 @@ public:
     static std::map<std::string, std::string> getMetadata(dap_cert_t* cert);
     
     static CertificateResult createPublicCertificateFromCertificate(dap_cert_t* sourceCert, const std::string& newCertName);
+    
+    /**
+     * @brief Verify digital signature against data using public key hash
+     * 
+     * Deserializes the signature from raw bytes, verifies the cryptographic
+     * signature against the provided data, then checks that the public key hash
+     * extracted from the signature matches the expected hash.
+     * 
+     * @param a_signBytes Raw signature bytes (serialized dap_sign_t)
+     * @param a_signSize Size of signature data
+     * @param a_data Data that was signed
+     * @param a_dataSize Size of signed data
+     * @param a_expectedPKeyHash Expected public key hash string (hex format)
+     * @return true if signature is valid AND public key hash matches
+     */
+    static bool verifySignature(const uint8_t* a_signBytes, size_t a_signSize,
+                                const void* a_data, size_t a_dataSize,
+                                const std::string& a_expectedPKeyHash);
 
     static dap_enc_key_t* getPrivateKeyFromCertificate(dap_cert_t* cert);
     
