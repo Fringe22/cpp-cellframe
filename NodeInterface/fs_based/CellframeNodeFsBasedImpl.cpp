@@ -14,6 +14,10 @@
 #include <TargetConditionals.h>
 #endif
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "CellframeNodeHttpClient.h"
 #include <DapLogCpp/DapLog.h>
 
@@ -198,7 +202,11 @@ namespace cellframe_node
     }
 
     /**
-     * @brief Run a shell command and capture stdout via popen
+     * @brief Run a shell command and capture stdout
+     *
+     * On Windows uses CreateProcess with CREATE_NO_WINDOW to avoid
+     * flashing console windows and to suppress child stderr output.
+     * On other platforms uses popen/pclose.
      */
     std::string callShellCommandForStdout(const std::string &bin, const std::vector<std::string> &params)
     {
@@ -206,8 +214,81 @@ namespace cellframe_node
         (void)bin;
         (void)params;
         return "";
+#elif defined(_WIN32)
+        std::string cmd = "\"" + bin + "\"";
+        for(const auto &p : params)
+        {
+            cmd += " \"" + p + "\"";
+        }
+
+        SECURITY_ATTRIBUTES sa;
+        sa.nLength = sizeof(sa);
+        sa.bInheritHandle = TRUE;
+        sa.lpSecurityDescriptor = nullptr;
+
+        HANDLE hReadPipe = nullptr;
+        HANDLE hWritePipe = nullptr;
+        if(!CreatePipe(&hReadPipe, &hWritePipe, &sa, 0))
+        {
+            dapError() << "callShellCommandForStdout: CreatePipe failed: " << GetLastError();
+            return "";
+        }
+        SetHandleInformation(hReadPipe, HANDLE_FLAG_INHERIT, 0);
+
+        // Redirect child stderr to NUL to suppress stray output (e.g. schtasks)
+        HANDLE hNul = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE | FILE_SHARE_READ,
+                                  &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+        STARTUPINFOA si = {};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_HIDE;
+        si.hStdOutput = hWritePipe;
+        si.hStdError = hNul;
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+
+        PROCESS_INFORMATION pi = {};
+        BOOL ok = CreateProcessA(nullptr, const_cast<char *>(cmd.c_str()),
+                                 nullptr, nullptr, TRUE,
+                                 CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+        CloseHandle(hWritePipe);
+
+        if(!ok)
+        {
+            dapError() << "callShellCommandForStdout: CreateProcess failed: "
+                       << GetLastError() << " cmd: " << cmd;
+            CloseHandle(hReadPipe);
+            if(hNul != INVALID_HANDLE_VALUE)
+                CloseHandle(hNul);
+            return "";
+        }
+
+        std::string result;
+        std::array<char, 4096> buffer;
+        DWORD bytesRead = 0;
+        while(ReadFile(hReadPipe, buffer.data(), static_cast<DWORD>(buffer.size() - 1), &bytesRead, nullptr) && bytesRead > 0)
+        {
+            buffer[bytesRead] = '\0';
+            result += buffer.data();
+        }
+
+        WaitForSingleObject(pi.hProcess, 5000);
+
+        DWORD exitCode = 0;
+        GetExitCodeProcess(pi.hProcess, &exitCode);
+        if(exitCode != 0)
+        {
+            dapWarning() << "callShellCommandForStdout: Command exited with status " << exitCode;
+        }
+
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        CloseHandle(hReadPipe);
+        if(hNul != INVALID_HANDLE_VALUE)
+            CloseHandle(hNul);
+
+        return result;
 #else
-        // Build command string with quoted arguments
         std::string cmd = "\"" + bin + "\"";
         for(const auto &p : params)
         {
