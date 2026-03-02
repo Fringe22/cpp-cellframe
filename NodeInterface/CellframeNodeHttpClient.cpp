@@ -5,8 +5,9 @@
 #include <QEventLoop>
 #include <QTimer>
 #include <QMutex>
+#include <QMutexLocker>
 #include <QList>
-#include <QPointer>
+#include <memory>
 
 // Static variables for global shutdown management
 bool CellframeNodeHttpClient::s_shuttingDown = false;
@@ -31,14 +32,15 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     if (s_shuttingDown || externalShutdown)
     {
         qWarning() << "CellframeNodeHttpClient: Aborting HTTP request - application is shutting down";
-        return std::string(); // Return empty string immediately
+        return std::string();
     }
 
     // Check if Unix socket is requested - not supported by HttpClient
     if (isUnixSocket)
     {
-        qWarning() << "CellframeNodeHttpClient: Unix sockets are not supported by HttpClient. URI:" << QString::fromStdString(uri);
-        return std::string(); // Return empty string for Unix socket requests
+        qWarning() << "CellframeNodeHttpClient: Unix sockets are not supported by HttpClient. URI:"
+                    << QString::fromStdString(uri);
+        return std::string();
     }
 
     QString host;
@@ -52,13 +54,13 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     if (uriStr.startsWith("https://"))
     {
         qWarning() << "CellframeNodeHttpClient: HTTPS not supported, using HTTP";
-        port = 80;              // Use HTTP port instead
-        uriStr = uriStr.mid(8); // Remove "https://"
+        port = 80;
+        uriStr = uriStr.mid(8);
     }
     else if (uriStr.startsWith("http://"))
     {
         port = 80;
-        uriStr = uriStr.mid(7); // Remove "http://"
+        uriStr = uriStr.mid(7);
     }
 
     // Extract host, port and path
@@ -95,48 +97,113 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
 
     // Check if request is too large
     if (requestData.size() > 50 * 1024 * 1024)
-    { // 50MB limit
-        qWarning() << "CellframeNodeHttpClient: Request data is very large:" << requestData.size() << "bytes";
+    {
+        qWarning() << "CellframeNodeHttpClient: Request data is very large:"
+                    << requestData.size() << "bytes";
     }
 
-    // Set up event loop to make async request synchronous
+    // ---- All state is local — no member variables needed ----
     QEventLoop eventLoop;
+    QByteArray responseData;
+    int responseStatus = 0;
+    bool requestCompleted = false;
+    bool requestError = false;
+
+    // Shared guard: protects eventLoop and local variables from late dap_worker callbacks.
+    // shared_ptr ensures the mutex and flag outlive all lambda captures,
+    // even if the dap SDK fires the callback long after post() returns.
+    auto loopGuard = std::make_shared<QMutex>();
+    auto loopAlive = std::make_shared<bool>(true);
 
     // Register event loop for potential forced shutdown
     registerActiveEventLoop(&eventLoop);
 
-    // Store references for callbacks
-    m_tempEventLoop = &eventLoop;
-    m_tempRequestCompleted = false;
-    m_tempRequestError = false;
+    // Send POST request — callbacks may fire from dap_worker thread (Thread 6)
+    client.Post(path, requestData, "application/json",
+        // --- Response callback (called from dap_worker thread) ---
+        [loopGuard, loopAlive, &responseData, &responseStatus, &requestCompleted, &eventLoop]
+        (const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
+        {
+            Q_UNUSED(headers)
+            QMutexLocker lock(loopGuard.get());
+            if (!*loopAlive)
+            {
+                // Event loop already destroyed — skip everything
+                return;
+            }
+            responseStatus = status;
+            if (data && dataSize > 0)
+            {
+                responseData = QByteArray(static_cast<const char *>(data), dataSize);
+            }
+            else
+            {
+                qWarning() << "CellframeNodeHttpClient: Empty response data, status:" << status;
+            }
+            requestCompleted = true;
+            eventLoop.quit();
+        },
+        // --- Error callback (called from dap_worker thread) ---
+        [loopGuard, loopAlive, &requestError, &requestCompleted, &eventLoop]
+        (int errorCode, const QString &errorMsg)
+        {
+            QMutexLocker lock(loopGuard.get());
+            if (!*loopAlive)
+            {
+                // Event loop already destroyed — skip everything
+                return;
+            }
+            qWarning() << "CellframeNodeHttpClient: HTTP error:" << errorCode << errorMsg;
+            requestError = true;
+            requestCompleted = true;
+            eventLoop.quit();
+        });
 
-    // Send POST request
-    QPointer<CellframeNodeHttpClient> self(this);
-    client.Post(path, requestData, "application/json", [self](const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
-                {
-            if (!self.isNull() && self->m_tempEventLoop) {
-                self->onHttpResponse(data, dataSize, headers, status);
-            } }, [self](int errorCode, const QString &errorMsg)
-                {
-            if (!self.isNull() && self->m_tempEventLoop) {
-                self->onHttpError(errorCode, errorMsg);
-            } });
-
-    // Add timeout to prevent hanging if SDK fails to call callbacks
+    // Timeout timer — runs on eventLoop's thread, safe to access locals directly
     QTimer timeoutTimer;
     timeoutTimer.setSingleShot(true);
     timeoutTimer.setInterval(90000); // 90 seconds timeout (longer than dap-sdk 60s read timeout)
-    connect(&timeoutTimer, &QTimer::timeout, this, &CellframeNodeHttpClient::onTimeout);
+    connect(&timeoutTimer, &QTimer::timeout, &eventLoop,
+        [&requestError, &requestCompleted, &eventLoop]()
+        {
+            if (!requestCompleted)
+            {
+                qWarning() << "CellframeNodeHttpClient: Request timeout after 90 seconds";
+                requestError = true;
+                requestCompleted = true;
+                eventLoop.quit();
+            }
+        });
     timeoutTimer.start();
 
-    // Add shutdown checker timer (checks every 100ms)
+    // Shutdown checker timer — runs on eventLoop's thread, safe to access locals directly
     QTimer shutdownChecker;
     shutdownChecker.setInterval(100);
-    connect(&shutdownChecker, &QTimer::timeout, this, &CellframeNodeHttpClient::onShutdownCheck);
+    connect(&shutdownChecker, &QTimer::timeout, &eventLoop,
+        [&requestError, &requestCompleted, &eventLoop]()
+        {
+            bool extShutdown = (s_externalShutdownChecker && s_externalShutdownChecker());
+            if ((s_shuttingDown || extShutdown) && !requestCompleted)
+            {
+                qWarning() << "CellframeNodeHttpClient: Aborting request due to application shutdown";
+                requestError = true;
+                requestCompleted = true;
+                eventLoop.quit();
+            }
+        });
     shutdownChecker.start();
 
-    // Wait for request to complete
+    // Block until request completes, times out, or shutdown detected
     eventLoop.exec();
+
+    // CRITICAL: Invalidate under mutex BEFORE destroying eventLoop.
+    // If a late callback from dap_worker thread is currently executing,
+    // the mutex ensures we wait for it to finish. After this point,
+    // any new callback will see loopAlive=false and skip safely.
+    {
+        QMutexLocker lock(loopGuard.get());
+        *loopAlive = false;
+    }
 
     // Stop timers
     timeoutTimer.stop();
@@ -145,28 +212,29 @@ std::string CellframeNodeHttpClient::post(const std::string &uri, const QJsonObj
     // Unregister event loop
     unregisterActiveEventLoop(&eventLoop);
 
-    // Enhanced error handling
-    if (m_tempRequestError)
+    // Handle results
+    if (requestError)
     {
         qWarning() << "CellframeNodeHttpClient: Request failed with error";
-        return std::string(); // Return empty string on error
+        return std::string();
     }
 
-    if (m_tempResponseData.isEmpty())
+    if (responseData.isEmpty())
     {
-        if (m_tempResponseStatus >= 200 && m_tempResponseStatus < 300)
+        if (responseStatus >= 200 && responseStatus < 300)
         {
-            qWarning() << "CellframeNodeHttpClient: Status OK but response is empty - possible buffer truncation";
+            qWarning() << "CellframeNodeHttpClient: Status OK but response is empty"
+                        << "- possible buffer truncation";
         }
         else
         {
-            qWarning() << "CellframeNodeHttpClient: Empty response with status:" << m_tempResponseStatus;
+            qWarning() << "CellframeNodeHttpClient: Empty response with status:" << responseStatus;
         }
-        return std::string(); // Return empty string
+        return std::string();
     }
 
     // Return response data
-    return m_tempResponseData.toStdString();
+    return responseData.toStdString();
 }
 
 // Static convenience method for quick POST requests
@@ -221,66 +289,4 @@ void CellframeNodeHttpClient::setShutdownChecker(std::function<bool()> checker)
 {
     QMutexLocker locker(&s_operationsMutex);
     s_externalShutdownChecker = checker;
-}
-
-void CellframeNodeHttpClient::onHttpResponse(const void *data, size_t dataSize, const QMap<QString, QString> &headers, int status)
-{
-    Q_UNUSED(headers)
-    m_tempResponseStatus = status;
-    if (data && dataSize > 0)
-    {
-        m_tempResponseData = QByteArray(static_cast<const char *>(data), dataSize);
-    }
-    else
-    {
-        qWarning() << "CellframeNodeHttpClient: Empty response data, status:" << status;
-    }
-    m_tempRequestCompleted = true;
-    if (m_tempEventLoop)
-    {
-        m_tempEventLoop->quit();
-    }
-}
-
-void CellframeNodeHttpClient::onHttpError(int errorCode, const QString &errorMsg)
-{
-    qWarning() << "CellframeNodeHttpClient: HTTP error:" << errorCode << errorMsg;
-    m_tempErrorCode = errorCode;
-    m_tempErrorMsg = errorMsg;
-    m_tempRequestError = true;
-    m_tempRequestCompleted = true;
-    if (m_tempEventLoop)
-    {
-        // Use QTimer::singleShot to ensure quit() is called in main thread
-        QTimer::singleShot(0, m_tempEventLoop, &QEventLoop::quit);
-    }
-}
-
-void CellframeNodeHttpClient::onTimeout()
-{
-    if (!m_tempRequestCompleted)
-    {
-        qWarning() << "CellframeNodeHttpClient: Request timeout after 90 seconds";
-        m_tempRequestError = true;
-        m_tempRequestCompleted = true;
-        if (m_tempEventLoop)
-        {
-            m_tempEventLoop->quit();
-        }
-    }
-}
-
-void CellframeNodeHttpClient::onShutdownCheck()
-{
-    bool externalShutdown = (s_externalShutdownChecker && s_externalShutdownChecker());
-    if ((s_shuttingDown || externalShutdown) && !m_tempRequestCompleted)
-    {
-        qWarning() << "CellframeNodeHttpClient: Aborting request due to application shutdown";
-        m_tempRequestError = true;
-        m_tempRequestCompleted = true;
-        if (m_tempEventLoop)
-        {
-            m_tempEventLoop->quit();
-        }
-    }
 }
