@@ -1,15 +1,14 @@
 #ifndef DAP_FS_H
 #define DAP_FS_H
 
-#include <QString>
-#include <QDir>
-
 #ifndef USE_QT_FILESYSTEM
 // If std::filesystem is available, just alias it
 #include <filesystem>
 namespace dap_fs = std::filesystem;
 #else
 // If no std::filesystem, provide our Qt-based implementation
+#include <QString>
+#include <QDir>
 namespace dap_fs {
 
 using path_t = QString;  // Internal path type

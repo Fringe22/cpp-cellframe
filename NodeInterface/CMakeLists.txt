@@ -23,16 +23,19 @@ target_sources(${PROJECT_NAME} PRIVATE ${SOURCES} ${HEADERS})
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../httpclient
-    ${CMAKE_CURRENT_SOURCE_DIR}/../node_globals
 )
 
 find_package(OpenSSL REQUIRED)
 
 target_link_libraries(${PROJECT_NAME} PUBLIC
     dap-ui-fs
-    dap-node-globals
     dap-log-cpp
+    dap-json-cpp
     httpclient
     OpenSSL::SSL
     OpenSSL::Crypto
 )
+
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32)
+endif()

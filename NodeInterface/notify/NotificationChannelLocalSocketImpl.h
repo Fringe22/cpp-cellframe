@@ -1,39 +1,44 @@
-#ifndef CELLFRAME_NODE_NOTIFY_TCP_SOCKET
-#define CELLFRAME_NODE_NOTIFY_TCP_SOCKET
+#ifndef CELLFRAME_NODE_NOTIFY_LOCAL_SOCKET_IMPL_H
+#define CELLFRAME_NODE_NOTIFY_LOCAL_SOCKET_IMPL_H
 
 #include "../CellframeNode.h"
-#include <QObject>
-#include <QIODevice>
-#include <QTcpSocket>
-#include <QLocalSocket>
+#include <string>
+#include <thread>
+#include <atomic>
 
-#include <QJsonDocument>
-#include <QJsonParseError>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <afunix.h>
+typedef SOCKET socket_fd_t;
+#define INVALID_SOCK INVALID_SOCKET
+#else
+typedef int socket_fd_t;
+#define INVALID_SOCK (-1)
+#endif
 
-#include "DapFs.h"
 namespace cellframe_node
 {
     namespace notify
     {
 
-        namespace fs = dap_fs;
-
-        class NotificationChannelLocalSocketImpl : public QObject, public CellframeNotificationChannel
+        class NotificationChannelLocalSocketImpl : public CellframeNotificationChannel
         {
-
-            Q_OBJECT
-
         public:
-            NotificationChannelLocalSocketImpl(const std::string &addr);
-            virtual E_NOTIFY_STATUS status();
-
-        private slots:
-            void socketReadyRead();
-            void socketStateChanged(QLocalSocket::LocalSocketState socketState);
+            explicit NotificationChannelLocalSocketImpl(const std::string &addr);
+            ~NotificationChannelLocalSocketImpl();
+            E_NOTIFY_STATUS status() override;
 
         private:
+            void ioLoop();
+            bool tryConnect();
+            void closeSocket();
+            void processBuffer(std::string &buf);
+
             std::string m_addr;
-            QLocalSocket *m_socket;
+            socket_fd_t m_sockfd = INVALID_SOCK;
+            std::atomic<bool> m_connected{false};
+            std::atomic<bool> m_running{true};
+            std::thread m_thread;
         };
 
     } // namespace notify
