@@ -6,8 +6,10 @@ if(TARGET ${PROJECT_NAME})
     return()
 endif()
 
-# Find required Qt packages
-find_package(Qt6 COMPONENTS Core Network Test Core5Compat REQUIRED)
+# Qt is only needed for the fallback filesystem implementation (USE_QT_FILESYSTEM)
+if(USE_QT_FILESYSTEM)
+    find_package(Qt6 COMPONENTS Core REQUIRED)
+endif()
 
 # Create fs library
 add_library(${PROJECT_NAME} STATIC)
@@ -46,21 +48,19 @@ target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_SOURCE_DIR}/cellframe-sdk/dap-sdk/3rdparty/uthash/src
 )
 
-# Link Qt libraries for the main library
+# Link libraries
 target_link_libraries(${PROJECT_NAME} PUBLIC
-    Qt6::Core
-    Qt6::Network
-    Qt6::Core5Compat
-    Qt6::Test
     dap_core
     dap_client
     dap_http_common
-
     z
 )
 
-# Exclude test files from the main library
-set_target_properties(${PROJECT_NAME} PROPERTIES
-    AUTOMOC_MOC_OPTIONS "-nw"
-    AUTOMOC_EXECUTABLE_ONLY ON
-)
+if(USE_QT_FILESYSTEM)
+    target_link_libraries(${PROJECT_NAME} PUBLIC Qt6::Core)
+    target_compile_definitions(${PROJECT_NAME} PUBLIC USE_QT_FILESYSTEM)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        AUTOMOC_MOC_OPTIONS "-nw"
+        AUTOMOC_EXECUTABLE_ONLY ON
+    )
+endif()

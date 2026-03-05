@@ -1,7 +1,7 @@
 #include "DapFs.h"
-#include <QFileInfo>
 
 #ifdef USE_QT_FILESYSTEM
+#include <QFileInfo>
 namespace dap_fs {
 
 
