@@ -61,6 +61,13 @@ public:
     // Returns true if signature type is deprecated
     static bool isSignDeprecated(const std::string &signature);
 
+    // Delete wallet: closes via SDK first, then removes .dwallet and backup files
+    static bool deleteWallet(const QString &walletPath, const QString &walletName);
+
+private:
+    // Remove a single file if it exists; logs the result and returns true on success
+    static bool removeFileIfExists(const fs::path &filePath);
+
 protected:
     static std::string getFullWalletPath(const std::string &path, const std::string &walletName);
 

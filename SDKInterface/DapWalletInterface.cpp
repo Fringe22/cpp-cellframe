@@ -5,6 +5,8 @@
 #include <cstring>
 #include <sstream>
 #include <algorithm>
+#include <cerrno>
+#include <unistd.h>
 
 #define LOG_TAG "DapWalletInterface"
 
@@ -229,8 +231,25 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
 
     if(dap_sign_type_is_deprecated(l_sig_type))
     {
-        dapError() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
-        return std::make_pair(false, std::string("Tesla, picnic, bliss algorithms is not supported"));
+        if(hash.empty())
+        {
+            dapError() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
+            return std::make_pair(false, std::string("Tesla, picnic, bliss algorithms is not supported"));
+        }
+    }
+
+    // Check wallet directory accessibility before attempting creation
+    if(!fs::exists(walletPath) || !fs::is_directory(walletPath))
+    {
+        dapWarning() << "Wallet directory does not exist:" << walletPath;
+        return std::make_pair(false, std::string("The wallet directory was not found at path: ") + walletPath +
+            ". Verify the application is installed correctly or check the configuration.");
+    }
+    if(access(s_wallet_path, W_OK) != 0)
+    {
+        dapWarning() << "No write permission for wallet directory:" << walletPath;
+        return std::make_pair(false, std::string("Permission denied: unable to write to the wallet directory ") + walletPath +
+            ". Check the directory permissions or run the application with appropriate access rights.");
     }
 
     // Check if this is a multi-signature request
@@ -266,8 +285,11 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
 
             if(dap_sign_type_is_deprecated(l_types[l_count_signs]))
             {
-                dapError() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
-                return std::make_pair(false, std::string("Deprecated algorithm not supported: ") + trimmed);
+                if(hash.empty())
+                {
+                    dapError() << "Tesla, picnic, bliss algorithms is not supported, please, use another variant:" << dap_sign_get_str_recommended_types();
+                    return std::make_pair(false, std::string("Deprecated algorithm not supported: ") + trimmed);
+                }
             }
 
             l_count_signs++;
@@ -352,7 +374,29 @@ std::pair<bool, std::string> DapWalletInterface::createWallet(const std::string 
     if(l_wallet)
     {
         dapInfo() << "Wallet" << walletName << "has been created.";
+        dap_chain_wallet_close(l_wallet);
         return std::make_pair(true, walletName);
+    }
+
+    // Provide specific error messages based on failure reason
+    int savedErrno = errno;
+    if(!fs::exists(walletPath) || !fs::is_directory(walletPath))
+    {
+        dapWarning() << "Failed to create wallet: directory does not exist:" << walletPath;
+        return std::make_pair(false, std::string("The wallet directory was not found at path: ") + walletPath +
+            ". Verify the application is installed correctly or check the configuration.");
+    }
+    if(access(s_wallet_path, W_OK) != 0)
+    {
+        dapWarning() << "Failed to create wallet: no write permission for directory:" << walletPath;
+        return std::make_pair(false, std::string("Permission denied: unable to write to the wallet directory ") + walletPath +
+            ". Check the directory permissions or run the application with appropriate access rights.");
+    }
+    if(savedErrno != 0)
+    {
+        std::string errMsg = strerror(savedErrno);
+        dapWarning() << "Failed to create wallet" << walletName << ":" << errMsg;
+        return std::make_pair(false, std::string("Failed to create wallet: ") + errMsg);
     }
 
     dapError() << "Failed to create a wallet." << walletName;
@@ -704,4 +748,60 @@ bool DapWalletInterface::isSignDeprecated(const std::string &signature)
     }
     dap_sign_type_t sig = dap_sign_type_from_str(signature.c_str());
     return dap_sign_type_is_deprecated(sig);
+}
+
+bool DapWalletInterface::removeFileIfExists(const fs::path &filePath)
+{
+    std::error_code ec;
+    if(!fs::exists(filePath, ec))
+    {
+        log_it(L_DEBUG, "File not found (skipping): %s", filePath.c_str());
+        return true;
+    }
+    if(fs::remove(filePath, ec))
+    {
+        log_it(L_INFO, "Removed: %s", filePath.c_str());
+        return true;
+    }
+    log_it(L_WARNING, "Failed to remove: %s, error: %s", filePath.c_str(), ec.message().c_str());
+    return false;
+}
+
+bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &walletName)
+{
+    if(walletPath.isEmpty() || walletName.isEmpty())
+    {
+        qWarning() << "[deleteWallet] Invalid parameters: walletPath or walletName is empty";
+        return false;
+    }
+
+    std::string stdWalletName = walletName.toStdString();
+    std::string stdWalletPath = walletPath.toStdString();
+
+    // Close wallet via SDK first (if it's open)
+    unsigned int res = 0;
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(stdWalletName.c_str(), stdWalletPath.c_str(), &res);
+    if(l_wallet)
+    {
+        qInfo() << "[deleteWallet] Closing wallet" << walletName << "via SDK before deletion";
+        dap_chain_wallet_close(l_wallet);
+    }
+    else
+    {
+        qDebug() << "[deleteWallet] Wallet" << walletName << "is not open or password protected (code:" << res << "), proceeding with file deletion";
+    }
+
+    // Check if directory exists
+    fs::path dirPath(stdWalletPath);
+    if(!fs::exists(dirPath) || !fs::is_directory(dirPath))
+    {
+        qWarning() << "[deleteWallet] Directory not found:" << walletPath;
+        return false;
+    }
+
+    // Remove the main wallet file: {path}/{name}.dwallet
+    fs::path walletFile = dirPath / (stdWalletName + ".dwallet");
+    bool success = removeFileIfExists(walletFile);
+
+    return success;
 }
