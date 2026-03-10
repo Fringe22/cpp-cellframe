@@ -767,40 +767,37 @@ bool DapWalletInterface::removeFileIfExists(const fs::path &filePath)
     return false;
 }
 
-bool DapWalletInterface::deleteWallet(const QString &walletPath, const QString &walletName)
+bool DapWalletInterface::deleteWallet(const std::string &walletPath, const std::string &walletName)
 {
-    if(walletPath.isEmpty() || walletName.isEmpty())
+    if(walletPath.empty() || walletName.empty())
     {
-        qWarning() << "[deleteWallet] Invalid parameters: walletPath or walletName is empty";
+        dapWarning() << "[deleteWallet] Invalid parameters: walletPath or walletName is empty";
         return false;
     }
 
-    std::string stdWalletName = walletName.toStdString();
-    std::string stdWalletPath = walletPath.toStdString();
-
     // Close wallet via SDK first (if it's open)
     unsigned int res = 0;
-    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(stdWalletName.c_str(), stdWalletPath.c_str(), &res);
+    dap_chain_wallet_t *l_wallet = dap_chain_wallet_open(walletName.c_str(), walletPath.c_str(), &res);
     if(l_wallet)
     {
-        qInfo() << "[deleteWallet] Closing wallet" << walletName << "via SDK before deletion";
+        dapInfo() << "[deleteWallet] Closing wallet" << walletName << "via SDK before deletion";
         dap_chain_wallet_close(l_wallet);
     }
     else
     {
-        qDebug() << "[deleteWallet] Wallet" << walletName << "is not open or password protected (code:" << res << "), proceeding with file deletion";
+        dapDebug() << "[deleteWallet] Wallet" << walletName << "is not open or password protected (code:" << res << "), proceeding with file deletion";
     }
 
     // Check if directory exists
-    fs::path dirPath(stdWalletPath);
+    fs::path dirPath(walletPath);
     if(!fs::exists(dirPath) || !fs::is_directory(dirPath))
     {
-        qWarning() << "[deleteWallet] Directory not found:" << walletPath;
+        dapWarning() << "[deleteWallet] Directory not found:" << walletPath;
         return false;
     }
 
     // Remove the main wallet file: {path}/{name}.dwallet
-    fs::path walletFile = dirPath / (stdWalletName + ".dwallet");
+    fs::path walletFile = dirPath / (walletName + ".dwallet");
     bool success = removeFileIfExists(walletFile);
 
     return success;
